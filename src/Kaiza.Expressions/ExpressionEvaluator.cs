@@ -97,6 +97,7 @@ public sealed class ExpressionEvaluator
     /// <summary>
     /// Evaluates an expression using the supplied context for variable lookup.
     /// Numeric literals and arithmetic results are decimals, and comparisons return booleans.
+    /// Ordered comparisons support numbers and compatible date values.
     /// A bare variable returns its original context value.
     /// </summary>
     /// <remarks>
@@ -346,10 +347,26 @@ public sealed class ExpressionEvaluator
                 budget.ChargeSteps(leftText.Length);
             }
 
-            bool equal = ExpressionNumbers.IsNumber(left) && ExpressionNumbers.IsNumber(right)
-                ? Convert.ToDecimal(left) == Convert.ToDecimal(right)
-                : Equals(left, right);
+            bool equal;
+            if (CompareDates(left, right) is int dateComparison)
+                equal = dateComparison == 0;
+            else
+                equal = ExpressionNumbers.IsNumber(left) && ExpressionNumbers.IsNumber(right)
+                    ? Convert.ToDecimal(left) == Convert.ToDecimal(right)
+                    : Equals(left, right);
             return operation == TokenKind.Equal ? equal : !equal;
+        }
+
+        if (operation is TokenKind.Less or TokenKind.LessOrEqual or TokenKind.Greater or TokenKind.GreaterOrEqual)
+        {
+            int comparison = CompareOrderedValues(left, right);
+            return operation switch
+            {
+                TokenKind.Less => comparison < 0,
+                TokenKind.LessOrEqual => comparison <= 0,
+                TokenKind.Greater => comparison > 0,
+                _ => comparison >= 0
+            };
         }
 
         decimal leftNumber = ExpressionNumbers.RequireNumber(left);
@@ -360,13 +377,33 @@ public sealed class ExpressionEvaluator
             TokenKind.Minus => leftNumber - rightNumber,
             TokenKind.Multiply => leftNumber * rightNumber,
             TokenKind.Divide => leftNumber / rightNumber,
-            TokenKind.Less => leftNumber < rightNumber,
-            TokenKind.LessOrEqual => leftNumber <= rightNumber,
-            TokenKind.Greater => leftNumber > rightNumber,
-            TokenKind.GreaterOrEqual => leftNumber >= rightNumber,
             _ => throw new InvalidOperationException("Unknown binary operator.")
         };
     }
+
+    private static int CompareOrderedValues(object? left, object? right)
+    {
+        if (CompareDates(left, right) is int comparison)
+            return comparison;
+
+        if (left is DateOnly or DateTime or DateTimeOffset || right is DateOnly or DateTime or DateTimeOffset)
+        {
+            throw new InvalidOperationException(
+                "Ordered date comparisons require the same date type or a UTC DateTime paired with a DateTimeOffset.");
+        }
+
+        return ExpressionNumbers.RequireNumber(left).CompareTo(ExpressionNumbers.RequireNumber(right));
+    }
+
+    private static int? CompareDates(object? left, object? right) => (left, right) switch
+    {
+        (DateOnly first, DateOnly second) => first.CompareTo(second),
+        (DateTime first, DateTime second) => first.CompareTo(second),
+        (DateTimeOffset first, DateTimeOffset second) => first.CompareTo(second),
+        (DateTime { Kind: DateTimeKind.Utc } first, DateTimeOffset second) => first.CompareTo(second.UtcDateTime),
+        (DateTimeOffset first, DateTime { Kind: DateTimeKind.Utc } second) => first.UtcDateTime.CompareTo(second),
+        _ => null
+    };
 
     private static bool RequireBoolean(object? value) => value is bool boolean
         ? boolean

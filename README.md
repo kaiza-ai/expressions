@@ -42,12 +42,13 @@ string message = evaluator.EvaluateTemplate(
 | Null-safe access and fallback values | `order.customer?.name ?? 'Guest'` |
 | Zero-based indexing of one-dimensional arrays and `IList` values | `order.items[val - 4].price` |
 | Comparisons and Boolean logic | `val >= 1 && !(val >= 10)` |
+| Date comparisons | `order.dueDate < cutoff` |
 | Direct function calls | `len(substr('abcdef', 1, 5))` |
 | Function pipelines | `'abcdef' \| substr(1, 5) \| len` |
 | Array literals and aggregates | `sum([1, 2, 3])` or `[1, 2, 3] \| average` |
 
 - Numeric literals and arithmetic results are decimals. Supported arithmetic operators are binary `+`, `-`, `*`, and `/`, plus unary `+` and `-`.
-- Comparisons use `==`, `!=`, `<`, `<=`, `>`, and `>=`. Ordered comparisons require numbers. String equality is case-sensitive.
+- Comparisons use `==`, `!=`, `<`, `<=`, `>`, and `>=`. Ordered comparisons support numbers and compatible date values. String equality is case-sensitive.
 - Boolean operators require Boolean operands. `&&` and `||` short-circuit. Unary operators bind before pipes, pipes before binary arithmetic, and comparisons before `&&` and `||`. Use parentheses to group an expression.
 - Literals include `true`, `false`, `null`, and single- or double-quoted strings. Strings support backslash escapes for quotes, backslashes, newline, carriage return, and tab.
 - Array literals can contain expressions and other arrays. `[]` creates an empty array.
@@ -55,6 +56,15 @@ string message = evaluator.EvaluateTemplate(
 - Dictionary brackets accept string keys, including keys with spaces, hyphens, or dots. A present key can return `null`. A missing key raises `KeyNotFoundException`.
 - `?.` returns `null` and skips the rest of the context path when its receiver is `null`. Use it at each hop that may have a null receiver, as in `order?.customer?.name`. A missing member on a non-null receiver still raises `KeyNotFoundException`.
 - `??` evaluates the right operand only when the left operand is `null`. Values such as `false`, `0`, and `''` are kept. `??` binds after the other binary operators and pipes, and chains from right to left.
+
+### Comparing dates
+
+All six comparison operators support `DateOnly`, `DateTime`, and `DateTimeOffset` values.
+
+- `DateOnly` compares calendar dates. Compare two `DateOnly` values to make a date-only comparison.
+- Two `DateTime` values compare by their date and time ticks, regardless of `Kind`. Supply them in the same time zone.
+- Two `DateTimeOffset` values compare by UTC instant. A `DateTime` with `Kind` set to `Utc` can also compare with a `DateTimeOffset`. For example, `order.dueDate < parseDate('2026-01-01T00:00:00Z')` works when `dueDate` is a UTC timestamp.
+- Ordered comparisons of incompatible values raise `InvalidOperationException`. Equality treats different date types as unequal except for the supported UTC timestamp pairing. Use `parseDate` explicitly to compare a timestamp with date text.
 
 ### Context access
 
