@@ -104,6 +104,21 @@ No items.
 - `for` accepts a non-string enumerable. The collection expression runs once, and an optional `else` renders in the enclosing scope when there are no items.
 - Loops and conditionals can nest. The item variable is scoped to the loop body. `loop.index` starts at one, and `loop.first` and `loop.last` identify the boundaries of the innermost loop. The name `loop` is reserved as a loop variable.
 
+## Validate before running
+
+Use `ValidateExpression(source)` and `ValidateTemplate(source)` to check syntax without supplying a context or running functions. Both return a list of diagnostics. An empty list means the source passed validation.
+
+~~~csharp
+foreach (var diagnostic in evaluator.ValidateTemplate("Hello {{ name + }}"))
+{
+    System.Console.WriteLine($"{diagnostic.Line}:{diagnostic.Column} {diagnostic.Message}");
+}
+~~~
+
+A diagnostic includes a message, one-based line and column, and a source span with zero-based `Start` and `Length`. Columns and spans count UTF-16 code units. A zero-length span marks an insertion point, such as where an operand is missing. Template locations refer to the full template source.
+
+Template validation checks expressions in every branch and reports errors in independent expressions. It stops at the first malformed block or tag. Validation checks syntax and the configured input limit. Names, function arguments, and result types are checked at evaluation time. Both methods accept an optional cancellation token.
+
 ## Evaluation limits and cancellation
 
 Each evaluation or render gets its own budget. A template shares that budget across its placeholders, conditions, functions, and nested loops.

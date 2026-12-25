@@ -63,7 +63,7 @@ internal sealed class ExpressionLexer(string source, CancellationToken cancellat
                 '>' => Match('=') ? TokenKind.GreaterOrEqual : TokenKind.Greater,
                 '=' when Match('=') => TokenKind.Equal,
                 '!' => Match('=') ? TokenKind.NotEqual : TokenKind.Not,
-                _ => throw new FormatException($"Unexpected character at position {start}.")
+                _ => throw new SourceSyntaxException("Unexpected character", start, 1)
             };
         }
 
@@ -83,14 +83,14 @@ internal sealed class ExpressionLexer(string source, CancellationToken cancellat
             value.Append(character == '\\' ? ReadEscape() : character);
         }
 
-        throw new FormatException($"Unterminated string literal at position {start}.");
+        throw new SourceSyntaxException("Unterminated string literal", start, _position - start);
     }
 
     private char ReadEscape()
     {
         int start = _position - 1;
         if (_position == source.Length)
-            throw new FormatException($"Incomplete string escape at position {start}.");
+            throw new SourceSyntaxException("Incomplete string escape", start, 1);
 
         return source[_position++] switch
         {
@@ -100,7 +100,7 @@ internal sealed class ExpressionLexer(string source, CancellationToken cancellat
             'n' => '\n',
             'r' => '\r',
             't' => '\t',
-            _ => throw new FormatException($"Invalid string escape at position {start}.")
+            _ => throw new SourceSyntaxException("Invalid string escape", start, 2)
         };
     }
 

@@ -9,6 +9,12 @@ internal static class TemplateRenderer
 {
     private const string LoopMetadataName = "loop";
 
+    internal static void ValidateSyntax(string template, CancellationToken cancellationToken,
+        Action<string, int> validateExpression)
+    {
+        new Parser(template, cancellationToken, validateExpression).Parse();
+    }
+
     internal static string Render(string template, Func<ExpressionNode, Func<string, object?>, object?> evaluate,
         Func<string, object?> resolveContext, EvaluationBudget budget)
     {
@@ -147,9 +153,15 @@ internal static class TemplateRenderer
     private sealed record ConditionalBranch(Directive Directive, IReadOnlyList<Node> Body);
     private sealed record Loop(string Variable, string Collection, int Position, IReadOnlyList<Node> Body,
         IReadOnlyList<Node> EmptyBody) : Node;
-    private sealed record Directive(string Name, string Expression, int Position);
+    private sealed record Directive(string Name, string Expression, SourceSpan Span, int ExpressionStart)
+    {
+        internal int Position => Span.Start;
 
-    private sealed class Parser(string template, CancellationToken cancellationToken)
+        internal SourceSyntaxException Error(string detail) => new(detail, Span.Start, Span.Length);
+    }
+
+    private sealed class Parser(string template, CancellationToken cancellationToken,
+        Action<string, int>? validateExpression = null)
     {
         private int _position;
 
@@ -157,7 +169,7 @@ internal static class TemplateRenderer
         {
             IReadOnlyList<Node> nodes = ReadNodes(out Directive? closing);
             if (closing is not null)
-                throw new FormatException($"Unexpected {closing.Name} at position {closing.Position}.");
+                throw closing.Error($"Unexpected {closing.Name}");
 
             return nodes;
         }
@@ -165,7 +177,7 @@ internal static class TemplateRenderer
         private IReadOnlyList<Node> ReadNodes(out Directive? closing)
         {
             if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
-                throw new FormatException($"The template is too deeply nested at position {_position}.");
+                throw new SourceSyntaxException("The template is too deeply nested", _position, 0);
 
             var nodes = new List<Node>();
             while (_position < template.Length)
@@ -187,19 +199,24 @@ internal static class TemplateRenderer
                 if (end < 0)
                 {
                     string kind = isPlaceholder ? "placeholder" : "tag";
-                    throw new FormatException($"Unclosed template {kind} at position {opening}.");
+                    throw new SourceSyntaxException($"Unclosed template {kind}", opening, 2);
                 }
 
                 _position = end + 2;
                 if (isPlaceholder)
                 {
-                    nodes.Add(new Placeholder(template[start..end]));
+                    string expression = template[start..end];
+                    validateExpression?.Invoke(expression, start);
+                    nodes.Add(new Placeholder(expression));
                     continue;
                 }
 
-                ReadOnlySpan<char> content = template.AsSpan(start, end - start).Trim();
+                ReadOnlySpan<char> content = template.AsSpan(start, end - start).TrimEnd();
+                int contentEnd = start + content.Length;
+                content = content.TrimStart();
                 string name = ReadWord(ref content);
-                var directive = new Directive(name, content.ToString(), opening);
+                var directive = new Directive(name, content.ToString(),
+                    new SourceSpan(opening, _position - opening), contentEnd - content.Length);
                 switch (directive.Name)
                 {
                     case "if":
@@ -213,7 +230,7 @@ internal static class TemplateRenderer
                         closing = directive;
                         return nodes;
                     default:
-                        throw new FormatException($"Invalid template directive at position {opening}.");
+                        throw directive.Error("Invalid template directive");
                 }
             }
 
@@ -229,8 +246,9 @@ internal static class TemplateRenderer
             while (true)
             {
                 if (directive.Expression.Length == 0)
-                    throw new FormatException($"Expected a condition for {directive.Name} at position {directive.Position}.");
+                    throw directive.Error($"Expected a condition for {directive.Name}");
 
+                validateExpression?.Invoke(directive.Expression, directive.ExpressionStart);
                 branches.Add(new ConditionalBranch(directive, ReadNodes(out closing)));
                 if (closing?.Name != "elif")
                     break;
@@ -246,13 +264,15 @@ internal static class TemplateRenderer
             ReadOnlySpan<char> expression = opening.Expression;
             string variable = ReadWord(ref expression);
             if (!ExpressionLexer.IsIdentifier(variable) || ReadWord(ref expression) != "in" || expression.IsEmpty)
-                throw new FormatException($"Expected a for variable and collection expression at position {opening.Position}.");
+                throw opening.Error("Expected a for variable and collection expression");
             if (variable == LoopMetadataName)
-                throw new FormatException($"The name 'loop' is reserved for loop metadata at position {opening.Position}.");
+                throw opening.Error("The name 'loop' is reserved for loop metadata");
 
+            string collection = expression.ToString();
+            validateExpression?.Invoke(collection, opening.ExpressionStart + opening.Expression.Length - collection.Length);
             IReadOnlyList<Node> body = ReadNodes(out Directive? closing);
             IReadOnlyList<Node> emptyBody = ReadElseBody(opening, closing, "endfor");
-            return new Loop(variable, expression.ToString(), opening.Position, body, emptyBody);
+            return new Loop(variable, collection, opening.Position, body, emptyBody);
         }
 
         private IReadOnlyList<Node> ReadElseBody(Directive opening, Directive? closing, string endTag)
@@ -279,9 +299,9 @@ internal static class TemplateRenderer
         private static void RequireClosing(Directive opening, Directive? closing, string expected)
         {
             if (closing is null)
-                throw new FormatException($"Missing {expected} for {opening.Name} block at position {opening.Position}.");
+                throw opening.Error($"Missing {expected} for {opening.Name} block");
             if (closing.Name != expected)
-                throw new FormatException($"Unexpected {closing.Name} at position {closing.Position}. Expected {expected}.");
+                throw closing.Error($"Unexpected {closing.Name} (expected {expected})");
         }
     }
 

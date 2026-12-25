@@ -76,6 +76,24 @@ public sealed class ExpressionEvaluator
             throw new ArgumentException($"A function named '{name}' is already registered.", nameof(name));
     }
 
+    /// <summary>Checks expression syntax without resolving names or invoking functions.</summary>
+    /// <returns>An empty list when the expression passes validation.</returns>
+    public IReadOnlyList<ValidationDiagnostic> ValidateExpression(string expression,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(expression);
+        return SourceValidation.Validate(expression, _limits.MaxInputLength, isTemplate: false, cancellationToken);
+    }
+
+    /// <summary>Checks template structure and embedded expressions without rendering or evaluating them.</summary>
+    /// <returns>An empty list when the template passes validation.</returns>
+    public IReadOnlyList<ValidationDiagnostic> ValidateTemplate(string template,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        return SourceValidation.Validate(template, _limits.MaxInputLength, isTemplate: true, cancellationToken);
+    }
+
     /// <summary>
     /// Evaluates an expression using the supplied context for variable lookup.
     /// Numeric literals and arithmetic results are decimals, and comparisons return booleans.
@@ -111,7 +129,16 @@ public sealed class ExpressionEvaluator
 
         var budget = new EvaluationBudget(_limits, cancellationToken);
         budget.CheckInput(expression.Length);
-        ExpressionNode root = new ExpressionParser(expression, cancellationToken).Parse();
+        ExpressionNode root;
+        try
+        {
+            root = new ExpressionParser(expression, cancellationToken).Parse();
+        }
+        catch (SourceSyntaxException error)
+        {
+            throw new FormatException(error.Message, error);
+        }
+
         object? result = EvaluateNode(root, name => GetVariable(name, context), budget);
         cancellationToken.ThrowIfCancellationRequested();
         return result;
@@ -146,8 +173,15 @@ public sealed class ExpressionEvaluator
 
         var budget = new EvaluationBudget(_limits, cancellationToken);
         budget.CheckInput(template.Length);
-        return TemplateRenderer.Render(template, (node, resolve) => EvaluateNode(node, resolve, budget),
-            name => GetVariable(name, context), budget);
+        try
+        {
+            return TemplateRenderer.Render(template, (node, resolve) => EvaluateNode(node, resolve, budget),
+                name => GetVariable(name, context), budget);
+        }
+        catch (SourceSyntaxException error)
+        {
+            throw new FormatException(error.Message, error);
+        }
     }
 
     private static object? GetVariable(string name, IReadOnlyDictionary<string, object?> context) =>

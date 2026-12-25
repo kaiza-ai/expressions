@@ -120,7 +120,7 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
                 if (!decimal.TryParse(source.AsSpan(token.Position, token.Length),
                         NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal number))
                 {
-                    throw new FormatException($"Invalid decimal number at position {token.Position}.");
+                    throw new SourceSyntaxException("Invalid decimal number", token.Position, token.Length);
                 }
                 Advance();
                 return new LiteralNode(number);
@@ -182,8 +182,8 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
         return previous;
     }
 
-    private FormatException Expected(string expected) =>
-        new($"Expected {expected} at position {_current.Position}.");
+    private SourceSyntaxException Expected(string expected) =>
+        new($"Expected {expected}", _current.Position, _current.Length);
 
     private static int GetPrecedence(TokenKind kind) => kind switch
     {
