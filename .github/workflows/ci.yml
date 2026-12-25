@@ -1,0 +1,28 @@
+name: Build and test
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore dependencies
+        run: dotnet restore src/Kaiza.Expressions.slnx
+
+      - name: Build
+        run: dotnet build src/Kaiza.Expressions.slnx --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test src/Kaiza.Expressions.slnx --configuration Release --no-build --no-restore
