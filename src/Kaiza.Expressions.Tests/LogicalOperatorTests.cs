@@ -25,7 +25,7 @@ public sealed class LogicalOperatorTests
     [InlineData("val != 125 || label | len == 5", true)]
     public void AppliesLogicalOperatorPrecedence(string expression, bool expected)
     {
-        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context)));
+        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
     }
 
     [Theory]
@@ -34,7 +34,7 @@ public sealed class LogicalOperatorTests
     [InlineData("false && 1 || true", true)]
     public void SkipsTheRightOperandWhenTheLeftDeterminesTheResult(string expression, bool expected)
     {
-        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context)));
+        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
     }
 
     [Theory]
@@ -51,7 +51,7 @@ public sealed class LogicalOperatorTests
             return !Assert.IsType<bool>(input);
         });
 
-        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context)));
+        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
         Assert.Equal(expectedCalls, calls);
     }
 
@@ -62,7 +62,7 @@ public sealed class LogicalOperatorTests
     [InlineData("false || label")]
     public void RequiresBooleanValuesForEvaluatedOperands(string expression)
     {
-        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context));
+        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -71,6 +71,6 @@ public sealed class LogicalOperatorTests
     [InlineData("true & false")]
     public void RejectsInvalidLogicalSyntax(string expression)
     {
-        Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, _context));
+        Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 }

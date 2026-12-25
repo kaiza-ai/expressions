@@ -3,11 +3,11 @@ using System.Runtime.CompilerServices;
 
 namespace Kaiza.Expressions;
 
-internal sealed class ExpressionParser(string source)
+internal sealed class ExpressionParser(string source, CancellationToken cancellationToken)
 {
     private const int PipePrecedence = 7;
     private const int UnaryPrecedence = 8;
-    private readonly ExpressionLexer _lexer = new(source);
+    private readonly ExpressionLexer _lexer = new(source, cancellationToken);
     private Token _current;
 
     public ExpressionNode Parse()

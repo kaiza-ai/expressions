@@ -9,43 +9,63 @@ internal static class TemplateRenderer
 {
     private const string LoopMetadataName = "loop";
 
-    internal static string Render(string template, Func<string, Func<string, object?>, object?> evaluate,
-        Func<string, object?> resolveContext)
+    internal static string Render(string template, Func<ExpressionNode, Func<string, object?>, object?> evaluate,
+        Func<string, object?> resolveContext, EvaluationBudget budget)
     {
-        IReadOnlyList<Node> nodes = new Parser(template).Parse();
-        var result = new StringBuilder(template.Length);
+        IReadOnlyList<Node> nodes = new Parser(template, budget.CancellationToken).Parse();
+        var result = new StringBuilder(Math.Min(template.Length, budget.MaxTemplateOutputLength));
         var locals = new Dictionary<string, object?>(StringComparer.Ordinal);
+        var expressions = new Dictionary<string, ExpressionNode>(ReferenceEqualityComparer.Instance);
 
         object? Resolve(string name) => locals.TryGetValue(name, out object? value) ? value : resolveContext(name);
         Func<string, object?> resolve = Resolve;
-        RenderNodes(nodes, result, expression => evaluate(expression, resolve), locals);
+        object? Evaluate(string expression)
+        {
+            if (!expressions.TryGetValue(expression, out ExpressionNode? node))
+            {
+                node = new ExpressionParser(expression, budget.CancellationToken).Parse();
+                expressions.Add(expression, node);
+            }
+
+            return evaluate(node, resolve);
+        }
+
+        RenderNodes(nodes, result, Evaluate, locals, budget);
+        budget.CancellationToken.ThrowIfCancellationRequested();
         return result.ToString();
     }
 
     private static void RenderNodes(IReadOnlyList<Node> nodes, StringBuilder result,
-        Func<string, object?> evaluate, Dictionary<string, object?> locals)
+        Func<string, object?> evaluate, Dictionary<string, object?> locals, EvaluationBudget budget)
     {
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw new InvalidOperationException("The template is too deeply nested to render.");
 
         foreach (Node node in nodes)
         {
+            budget.ChargeSteps();
             switch (node)
             {
                 case Text text:
-                    result.Append(text.Value);
+                    Append(result, text.Value, budget);
                     break;
                 case Placeholder placeholder:
-                    result.Append(Convert.ToString(evaluate(placeholder.Expression), CultureInfo.InvariantCulture));
+                    Append(result, Convert.ToString(evaluate(placeholder.Expression), CultureInfo.InvariantCulture), budget);
                     break;
                 case Conditional conditional:
-                    RenderNodes(SelectBranch(conditional, evaluate), result, evaluate, locals);
+                    RenderNodes(SelectBranch(conditional, evaluate), result, evaluate, locals, budget);
                     break;
                 case Loop loop:
-                    RenderLoop(loop, result, evaluate, locals);
+                    RenderLoop(loop, result, evaluate, locals, budget);
                     break;
             }
         }
+    }
+
+    private static void Append(StringBuilder result, string? value, EvaluationBudget budget)
+    {
+        budget.CheckOutput(result.Length, value?.Length ?? 0);
+        result.Append(value);
     }
 
     private static IReadOnlyList<Node> SelectBranch(Conditional conditional, Func<string, object?> evaluate)
@@ -64,34 +84,36 @@ internal static class TemplateRenderer
     }
 
     private static void RenderLoop(Loop loop, StringBuilder result,
-        Func<string, object?> evaluate, Dictionary<string, object?> locals)
+        Func<string, object?> evaluate, Dictionary<string, object?> locals, EvaluationBudget budget)
     {
         if (evaluate(loop.Collection) is not IEnumerable items || items is string)
             throw new InvalidOperationException($"The for expression at position {loop.Position} must return a collection.");
 
         bool hadPreviousValue = locals.TryGetValue(loop.Variable, out object? previousValue);
         bool hadOuterLoop = locals.TryGetValue(LoopMetadataName, out object? outerLoop);
+        budget.CancellationToken.ThrowIfCancellationRequested();
         IEnumerator enumerator = items.GetEnumerator();
         try
         {
-            bool hasItem = enumerator.MoveNext();
+            bool hasItem = MoveNext(enumerator, budget.CancellationToken);
             if (!hasItem)
             {
-                RenderNodes(loop.EmptyBody, result, evaluate, locals);
+                RenderNodes(loop.EmptyBody, result, evaluate, locals, budget);
                 return;
             }
 
             for (long index = 1; hasItem; index++)
             {
+                budget.ChargeIteration();
                 locals[loop.Variable] = enumerator.Current;
-                hasItem = enumerator.MoveNext();
+                hasItem = MoveNext(enumerator, budget.CancellationToken);
                 locals[LoopMetadataName] = new Dictionary<string, object?>(StringComparer.Ordinal)
                 {
                     ["index"] = index,
                     ["first"] = index == 1,
                     ["last"] = !hasItem
                 };
-                RenderNodes(loop.Body, result, evaluate, locals);
+                RenderNodes(loop.Body, result, evaluate, locals, budget);
             }
         }
         finally
@@ -100,6 +122,14 @@ internal static class TemplateRenderer
             RestoreLocal(locals, LoopMetadataName, hadOuterLoop, outerLoop);
             (enumerator as IDisposable)?.Dispose();
         }
+    }
+
+    private static bool MoveNext(IEnumerator enumerator, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        bool hasItem = enumerator.MoveNext();
+        cancellationToken.ThrowIfCancellationRequested();
+        return hasItem;
     }
 
     private static void RestoreLocal(Dictionary<string, object?> locals, string name, bool existed, object? value)
@@ -119,7 +149,7 @@ internal static class TemplateRenderer
         IReadOnlyList<Node> EmptyBody) : Node;
     private sealed record Directive(string Name, string Expression, int Position);
 
-    private sealed class Parser(string template)
+    private sealed class Parser(string template, CancellationToken cancellationToken)
     {
         private int _position;
 
@@ -140,7 +170,7 @@ internal static class TemplateRenderer
             var nodes = new List<Node>();
             while (_position < template.Length)
             {
-                int opening = FindTag(template, _position);
+                int opening = FindTag(template, _position, cancellationToken);
                 if (opening < 0)
                 {
                     nodes.Add(new Text(template[_position..]));
@@ -153,7 +183,7 @@ internal static class TemplateRenderer
 
                 bool isPlaceholder = template[opening + 1] == '{';
                 int start = opening + 2;
-                int end = FindTagEnd(template, start, isPlaceholder ? '}' : '%');
+                int end = FindTagEnd(template, start, isPlaceholder ? '}' : '%', cancellationToken);
                 if (end < 0)
                 {
                     string kind = isPlaceholder ? "placeholder" : "tag";
@@ -255,10 +285,11 @@ internal static class TemplateRenderer
         }
     }
 
-    private static int FindTag(string template, int start)
+    private static int FindTag(string template, int start, CancellationToken cancellationToken)
     {
         for (int index = start; index < template.Length - 1; index++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (template[index] == '{' && template[index + 1] is '{' or '%')
                 return index;
         }
@@ -266,11 +297,12 @@ internal static class TemplateRenderer
         return -1;
     }
 
-    private static int FindTagEnd(string template, int start, char closingPrefix)
+    private static int FindTagEnd(string template, int start, char closingPrefix, CancellationToken cancellationToken)
     {
         char quote = '\0';
         for (int index = start; index < template.Length - 1; index++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             char character = template[index];
             if (quote != '\0')
             {

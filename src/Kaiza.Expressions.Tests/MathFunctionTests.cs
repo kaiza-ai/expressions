@@ -37,7 +37,7 @@ public sealed class MathFunctionTests
     [InlineData("val | abs | round(2) | ceil", "13")]
     public void EvaluatesMathFunctionsInPipelines(string expression, string expected)
     {
-        decimal result = Assert.IsType<decimal>(_evaluator.Evaluate(expression, _context));
+        decimal result = Assert.IsType<decimal>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
 
         Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), result);
     }
@@ -57,6 +57,6 @@ public sealed class MathFunctionTests
     [InlineData("val | ceil(1)")]
     public void RejectsInvalidMathInputsAndArguments(string expression)
     {
-        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context));
+        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 }

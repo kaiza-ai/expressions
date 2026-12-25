@@ -24,7 +24,7 @@ public sealed class StringFunctionTests
     [InlineData("name | replace('old', replacement | trim | lower)", "new-Old-new")]
     public void TransformsStringsInPipelines(string expression, string expected)
     {
-        Assert.Equal(expected, Assert.IsType<string>(_evaluator.Evaluate(expression, _context)));
+        Assert.Equal(expected, Assert.IsType<string>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
     }
 
     [Theory]
@@ -34,7 +34,7 @@ public sealed class StringFunctionTests
     [InlineData("status | trim | lower | contains('approved') && name | contains('Old')", true)]
     public void ChecksForAnOrdinalSubstring(string expression, bool expected)
     {
-        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context)));
+        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
     }
 
     [Fact]
@@ -44,8 +44,8 @@ public sealed class StringFunctionTests
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
-            Assert.Equal("I", _evaluator.Evaluate("'i' | upper", _context));
-            Assert.Equal("i", _evaluator.Evaluate("'I' | lower", _context));
+            Assert.Equal("I", _evaluator.Evaluate("'i' | upper", _context, TestContext.Current.CancellationToken));
+            Assert.Equal("i", _evaluator.Evaluate("'I' | lower", _context, TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -71,6 +71,6 @@ public sealed class StringFunctionTests
     [InlineData("name | contains('old', 'new')")]
     public void RejectsInvalidStringInputsAndArguments(string expression)
     {
-        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context));
+        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 }

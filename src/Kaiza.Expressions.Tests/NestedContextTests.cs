@@ -35,7 +35,7 @@ public sealed class NestedContextTests
     [InlineData("order.shipping != null && order.shipping.city == 'Paris'", false)]
     public void ResolvesNestedMembersInExpressions(string expression, bool expected = true)
     {
-        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context)));
+        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class NestedContextTests
             }
         };
 
-        Assert.Equal("approved", _evaluator.Evaluate("order.status", context));
+        Assert.Equal("approved", _evaluator.Evaluate("order.status", context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -63,7 +63,7 @@ public sealed class NestedContextTests
     public void ReportsUnknownMembers(string expression, string name)
     {
         KeyNotFoundException error = Assert.Throws<KeyNotFoundException>(
-            () => _evaluator.Evaluate(expression, _context));
+            () => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
 
         Assert.Contains($"'{name}'", error.Message);
     }
@@ -72,7 +72,7 @@ public sealed class NestedContextTests
     public void ReportsNullIntermediateMembers()
     {
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(
-            () => _evaluator.Evaluate("order.shipping.city", _context));
+            () => _evaluator.Evaluate("order.shipping.city", _context, TestContext.Current.CancellationToken));
 
         Assert.Contains("Cannot access member 'city' on a null value.", error.Message);
     }
@@ -83,7 +83,7 @@ public sealed class NestedContextTests
     [InlineData("order.'customer'", 6)]
     public void ReportsMalformedMemberPaths(string expression, int position)
     {
-        FormatException error = Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, _context));
+        FormatException error = Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
 
         Assert.Contains($"position {position}.", error.Message);
     }
@@ -91,7 +91,7 @@ public sealed class NestedContextTests
     [Fact]
     public void StillParsesDecimalPoints()
     {
-        Assert.Equal(126.5m, _evaluator.Evaluate("order.total + 1. + .5", _context));
+        Assert.Equal(126.5m, _evaluator.Evaluate("order.total + 1. + .5", _context, TestContext.Current.CancellationToken));
     }
 
     private sealed record Order(Customer Customer, int Total);

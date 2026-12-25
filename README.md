@@ -51,6 +51,10 @@ string message = evaluator.EvaluateTemplate(
 - Array literals can contain expressions and other arrays. `[]` creates an empty array.
 - C# property names are case-sensitive. Dictionary keys follow the dictionary's comparer. Unknown names raise `KeyNotFoundException`.
 
+### Context access
+
+The caller chooses which values to expose through the context passed to `Evaluate` or `EvaluateTemplate`. Expressions can read the keys of supplied dictionaries and the public readable instance properties of supplied objects, including those reached through nested values. To expose only selected properties of an object, pass a dictionary or a separate object containing just those values.
+
 ## Functions
 
 Direct calls pass the input as the first argument. A pipe supplies that input from the previous expression. For functions without additional arguments, `value | len` and `value | len()` are equivalent. Direct calls and pipes can be mixed.
@@ -99,6 +103,35 @@ No items.
 - `if` and `elif` conditions must return Booleans. The first matching branch renders. Later conditions and skipped branches are never evaluated.
 - `for` accepts a non-string enumerable. The collection expression runs once, and an optional `else` renders in the enclosing scope when there are no items.
 - Loops and conditionals can nest. The item variable is scoped to the loop body. `loop.index` starts at one, and `loop.first` and `loop.last` identify the boundaries of the innermost loop. The name `loop` is reserved as a loop variable.
+
+## Evaluation limits and cancellation
+
+Each evaluation or render gets its own budget. A template shares that budget across its placeholders, conditions, functions, and nested loops.
+
+| Limit | Default | What it counts |
+| --- | ---: | --- |
+| `MaxInputLength` | 65,536 | Expression or template source length in UTF-16 code units. |
+| `MaxEvaluationSteps` | 100,000 | Evaluated expression and template nodes, context path segments, and loop iterations, plus work such as aggregate items and characters processed or added by built-ins. |
+| `MaxLoopIterations` | 10,000 | Total iterations across all loops in one render. |
+| `MaxTemplateOutputLength` | 1,048,576 | Rendered UTF-16 code units, including literal text and substitutions. |
+
+Set limits when constructing an evaluator. A limit of zero permits zero units of that resource. Exceeding a limit throws `EvaluationLimitExceededException`, which exposes `LimitName` and `Limit`.
+
+~~~csharp
+using var cancellation = new System.Threading.CancellationTokenSource(System.TimeSpan.FromSeconds(2));
+var limited = new ExpressionEvaluator(new EvaluationLimits
+{
+    MaxInputLength = 8_192,
+    MaxEvaluationSteps = 20_000,
+    MaxLoopIterations = 500,
+    MaxTemplateOutputLength = 32_768
+});
+
+string output = limited.EvaluateTemplate("Hello {{ name }}", context, cancellation.Token);
+object? value = limited.Evaluate("val + 1", context, cancellation.Token);
+~~~
+
+Cancellation throws `OperationCanceledException`. It is cooperative. A synchronous host callback, property getter, or enumerator call must return before the engine can resume checking the token.
 
 ## Build and test
 

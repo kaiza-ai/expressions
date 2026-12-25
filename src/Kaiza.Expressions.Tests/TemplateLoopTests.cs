@@ -30,7 +30,7 @@ public sealed class TemplateLoopTests
     [InlineData("{{ item }}{% for item in [null, 0] %}({{ item }}){% endfor %}{{ item }}", "outside()(0)outside")]
     public void RendersLoopItemsWithScopedVariables(string template, string expected)
     {
-        Assert.Equal(expected, _evaluator.EvaluateTemplate(template, _context));
+        Assert.Equal(expected, _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -40,7 +40,7 @@ public sealed class TemplateLoopTests
     {
         string template = "{% for item in " + collection + " %}{{ item.name }};{% else %}No items{% endfor %}";
 
-        Assert.Equal(expected, _evaluator.EvaluateTemplate(template, _context));
+        Assert.Equal(expected, _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class TemplateLoopTests
         const string template =
             "{% for item in [null] %}{{ item }}{% else %}{{ missing }}{% endfor %}";
 
-        Assert.Equal("", _evaluator.EvaluateTemplate(template, _context));
+        Assert.Equal("", _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed class TemplateLoopTests
             "{% for item in [7] %}{% for item in [] %}{{ missing }}{% else %}" +
             "{{ loop.index }}:{{ item }}{% endfor %}{% endfor %}";
 
-        Assert.Equal("1:7", _evaluator.EvaluateTemplate(template, _context));
+        Assert.Equal("1:7", _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public sealed class TemplateLoopTests
         const string template = "{% if true %}{% for item in [] %}item{% else %}empty{% endfor %}" +
             "{% else %}skipped{% endif %}";
 
-        Assert.Equal("empty", _evaluator.EvaluateTemplate(template, _context));
+        Assert.Equal("empty", _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public sealed class TemplateLoopTests
         });
 
         Assert.Equal("SamLee", _evaluator.EvaluateTemplate(
-            "{% for item in track(items) %}{{ item.name }}{% endfor %}", _context));
+            "{% for item in track(items) %}{{ item.name }}{% endfor %}", _context, TestContext.Current.CancellationToken));
         Assert.Equal(1, calls);
     }
 
@@ -90,7 +90,7 @@ public sealed class TemplateLoopTests
     public void RemovesLoopVariablesAfterTheBlock()
     {
         Assert.Throws<KeyNotFoundException>(() => _evaluator.EvaluateTemplate(
-            "{% for entry in [1] %}{{ entry }}{% endfor %}{{ entry }}", _context));
+            "{% for entry in [1] %}{{ entry }}{% endfor %}{{ entry }}", _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -102,7 +102,7 @@ public sealed class TemplateLoopTests
         string template = "{% for number in " + collection + " %}" +
             "{{ loop.index }}:{{ number }}:{% if loop.first %}F{% endif %}{% if loop.last %}L{% endif %};{% endfor %}";
 
-        Assert.Equal(expected, _evaluator.EvaluateTemplate(template, _context));
+        Assert.Equal(expected, _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public sealed class TemplateLoopTests
             "{% if loop.first %}F{% endif %}{% if loop.last %}L{% endif %};{% endfor %}" +
             "]{{ loop.index }}{% if loop.first %}F{% endif %}{% if loop.last %}L{% endif %};{% endfor %}";
 
-        Assert.Equal("1[1:1F;2:2L;]1F;2[1:3FL;]2L;", _evaluator.EvaluateTemplate(template, _context));
+        Assert.Equal("1[1:1F;2:2L;]1F;2[1:3FL;]2L;", _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public sealed class TemplateLoopTests
         const string template = "{% for item in [1] %}{% for nested in [] %}{{ loop.index }}{% endfor %}" +
             "{{ loop.index }}{% if loop.first && loop.last %}:only{% endif %}{% endfor %}";
 
-        Assert.Equal("1:only", _evaluator.EvaluateTemplate(template, _context));
+        Assert.Equal("1:only", _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -135,10 +135,10 @@ public sealed class TemplateLoopTests
         };
         const string template = "{{ loop.index }}{% for entry in [1] %},{{ loop.index }}{% endfor %},{{ loop.index }}";
 
-        Assert.Equal("outside,1,outside", _evaluator.EvaluateTemplate(template, context));
-        Assert.Throws<KeyNotFoundException>(() => _evaluator.EvaluateTemplate(template, _context));
+        Assert.Equal("outside,1,outside", _evaluator.EvaluateTemplate(template, context, TestContext.Current.CancellationToken));
+        Assert.Throws<KeyNotFoundException>(() => _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
         Assert.Throws<KeyNotFoundException>(() => _evaluator.EvaluateTemplate(
-            "{% for entry in [1] %}{{ loop.index }}{% endfor %}{{ loop.index }}", _context));
+            "{% for entry in [1] %}{{ loop.index }}{% endfor %}{{ loop.index }}", _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -163,7 +163,7 @@ public sealed class TemplateLoopTests
         var context = new Dictionary<string, object?> { ["items"] = Items() };
         const string template = "{% for item in items %}{{ item }}{% if !loop.last %},{% endif %}{% endfor %}";
 
-        Assert.Equal("4,9", _evaluator.EvaluateTemplate(template, context));
+        Assert.Equal("4,9", _evaluator.EvaluateTemplate(template, context, TestContext.Current.CancellationToken));
         Assert.Equal(1, enumerations);
         Assert.Equal(1, disposals);
     }
@@ -175,7 +175,7 @@ public sealed class TemplateLoopTests
     public void RejectsNonCollectionLoopValues(string expression)
     {
         string template = "{% for item in " + expression + " %}{% endfor %}";
-        Assert.Throws<InvalidOperationException>(() => _evaluator.EvaluateTemplate(template, _context));
+        Assert.Throws<InvalidOperationException>(() => _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -191,6 +191,6 @@ public sealed class TemplateLoopTests
     [InlineData("{% for item in empty %}{% if true %}{% endfor %}{% endif %}")]
     public void RejectsMalformedLoopBlocks(string template)
     {
-        Assert.Throws<FormatException>(() => _evaluator.EvaluateTemplate(template, _context));
+        Assert.Throws<FormatException>(() => _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
     }
 }

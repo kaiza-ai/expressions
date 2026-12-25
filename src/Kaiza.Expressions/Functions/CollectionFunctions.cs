@@ -9,10 +9,10 @@ internal static class CollectionFunctions
         evaluator.RegisterFunction("count", Count);
         evaluator.RegisterFunction("first", First);
         evaluator.RegisterFunction("last", Last);
-        evaluator.RegisterFunction("sum", Sum);
-        evaluator.RegisterFunction("min", Min);
-        evaluator.RegisterFunction("max", Max);
-        evaluator.RegisterFunction("average", Average);
+        evaluator.RegisterBudgetedFunction("sum", Sum);
+        evaluator.RegisterBudgetedFunction("min", Min);
+        evaluator.RegisterBudgetedFunction("max", Max);
+        evaluator.RegisterBudgetedFunction("average", Average);
     }
 
     private static object Count(object? input, IReadOnlyList<object?> arguments) =>
@@ -24,20 +24,27 @@ internal static class CollectionFunctions
     private static object? Last(object? input, IReadOnlyList<object?> arguments) =>
         GetEndpoint("last", input, arguments, fromEnd: true);
 
-    private static object Sum(object? input, IReadOnlyList<object?> arguments) =>
-        GetNumbers("sum", input, arguments).Sum();
+    private static object Sum(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget) =>
+        GetNumbers("sum", input, arguments, budget).Sum();
 
-    private static object Min(object? input, IReadOnlyList<object?> arguments) =>
-        GetNumbers("min", input, arguments).Min();
+    private static object Min(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget) =>
+        GetNumbers("min", input, arguments, budget).Min();
 
-    private static object Max(object? input, IReadOnlyList<object?> arguments) =>
-        GetNumbers("max", input, arguments).Max();
+    private static object Max(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget) =>
+        GetNumbers("max", input, arguments, budget).Max();
 
-    private static object Average(object? input, IReadOnlyList<object?> arguments) =>
-        GetNumbers("average", input, arguments).Average();
+    private static object Average(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget) =>
+        GetNumbers("average", input, arguments, budget).Average();
 
-    private static IEnumerable<decimal> GetNumbers(string name, object? input, IReadOnlyList<object?> arguments) =>
-        RequireList(name, input, arguments).Cast<object?>().Select(ExpressionNumbers.RequireNumber);
+    private static IEnumerable<decimal> GetNumbers(string name, object? input, IReadOnlyList<object?> arguments,
+        EvaluationBudget budget)
+    {
+        foreach (object? item in RequireList(name, input, arguments))
+        {
+            budget.ChargeSteps();
+            yield return ExpressionNumbers.RequireNumber(item);
+        }
+    }
 
     private static object? GetEndpoint(
         string name, object? input, IReadOnlyList<object?> arguments, bool fromEnd)

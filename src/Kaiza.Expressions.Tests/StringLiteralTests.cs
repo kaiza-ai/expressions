@@ -20,7 +20,7 @@ public sealed class StringLiteralTests
     [InlineData("'' == ''", true)]
     public void ComparesStringLiterals(string expression, bool expected)
     {
-        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context)));
+        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
     }
 
     [Fact]
@@ -36,7 +36,7 @@ public sealed class StringLiteralTests
             return arguments[1];
         });
 
-        object? result = _evaluator.Evaluate("""status | format('a,b) | &&', "it's \"done\"", '')""", _context);
+        object? result = _evaluator.Evaluate("""status | format('a,b) | &&', "it's \"done\"", '')""", _context, TestContext.Current.CancellationToken);
 
         Assert.Equal("it's \"done\"", result);
     }
@@ -48,13 +48,13 @@ public sealed class StringLiteralTests
     [InlineData("""'東京 café'""", "東京 café")]
     public void EvaluatesStringLiteralValues(string expression, string expected)
     {
-        Assert.Equal(expected, Assert.IsType<string>(_evaluator.Evaluate(expression, _context)));
+        Assert.Equal(expected, Assert.IsType<string>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
     }
 
     [Fact]
     public void PipesAStringLiteralToABuiltInFunction()
     {
-        Assert.Equal(3, Assert.IsType<int>(_evaluator.Evaluate("'abc' | len", _context)));
+        Assert.Equal(3, Assert.IsType<int>(_evaluator.Evaluate("'abc' | len", _context, TestContext.Current.CancellationToken)));
     }
 
     [Theory]
@@ -63,7 +63,7 @@ public sealed class StringLiteralTests
     [InlineData(" 'bad\\", 5)]
     public void ReportsMalformedStringLiteralPositions(string expression, int position)
     {
-        FormatException error = Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, _context));
+        FormatException error = Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
         Assert.Contains($"position {position}.", error.Message);
     }
 }

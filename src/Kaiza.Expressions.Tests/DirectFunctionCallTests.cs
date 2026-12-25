@@ -20,16 +20,16 @@ public sealed class DirectFunctionCallTests
     [InlineData("len(val)", "val | len", 14)]
     public void DirectAndPipeCallsAreEquivalent(string direct, string pipe, int expected)
     {
-        Assert.Equal(expected, Assert.IsType<int>(_evaluator.Evaluate(direct, _context)));
-        Assert.Equal(expected, Assert.IsType<int>(_evaluator.Evaluate(pipe, _context)));
+        Assert.Equal(expected, Assert.IsType<int>(_evaluator.Evaluate(direct, _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(expected, Assert.IsType<int>(_evaluator.Evaluate(pipe, _context, TestContext.Current.CancellationToken)));
     }
 
     [Fact]
     public void DirectCallsWorkWithOtherBuiltInFunctionGroups()
     {
-        Assert.Equal(12.35m, Assert.IsType<decimal>(_evaluator.Evaluate("round(abs(-12.346), 2)", _context)));
+        Assert.Equal(12.35m, Assert.IsType<decimal>(_evaluator.Evaluate("round(abs(-12.346), 2)", _context, TestContext.Current.CancellationToken)));
         Assert.Equal("2025-01-01", _evaluator.Evaluate(
-            "formatDate(addDays(parseDate(date), 2), 'yyyy-MM-dd')", _context));
+            "formatDate(addDays(parseDate(date), 2), 'yyyy-MM-dd')", _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -45,8 +45,8 @@ public sealed class DirectFunctionCallTests
         };
         _evaluator.RegisterFunction("join", join);
 
-        Assert.Equal("prefixbc3", _evaluator.Evaluate("join('prefix', substr(val, start, 2), 1 + 2)", _context));
-        Assert.Equal("prefixbc3", _evaluator.Evaluate("'prefix' | join(substr(val, start, 2), 1 + 2)", _context));
+        Assert.Equal("prefixbc3", _evaluator.Evaluate("join('prefix', substr(val, start, 2), 1 + 2)", _context, TestContext.Current.CancellationToken));
+        Assert.Equal("prefixbc3", _evaluator.Evaluate("'prefix' | join(substr(val, start, 2), 1 + 2)", _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -59,21 +59,21 @@ public sealed class DirectFunctionCallTests
             return "default";
         });
 
-        Assert.Equal("default", _evaluator.Evaluate("fallback(null)", _context));
+        Assert.Equal("default", _evaluator.Evaluate("fallback(null)", _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public void ResolvesBareIdentifiersAsVariables()
     {
-        Assert.Equal(7, Assert.IsType<int>(_evaluator.Evaluate("len", _context)));
-        Assert.Equal(14, Assert.IsType<int>(_evaluator.Evaluate("len(val)", _context)));
+        Assert.Equal(7, Assert.IsType<int>(_evaluator.Evaluate("len", _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(14, Assert.IsType<int>(_evaluator.Evaluate("len(val)", _context, TestContext.Current.CancellationToken)));
     }
 
     [Fact]
     public void ReportsUnknownDirectFunctions()
     {
         KeyNotFoundException error = Assert.Throws<KeyNotFoundException>(
-            () => _evaluator.Evaluate("val(val)", _context));
+            () => _evaluator.Evaluate("val(val)", _context, TestContext.Current.CancellationToken));
 
         Assert.Contains("Unknown function 'val'.", error.Message);
     }
@@ -85,7 +85,7 @@ public sealed class DirectFunctionCallTests
     [InlineData("substr(val 1)", 11)]
     public void ReportsMalformedDirectCallSyntax(string expression, int position)
     {
-        FormatException error = Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, _context));
+        FormatException error = Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
 
         Assert.Contains($"position {position}.", error.Message);
     }

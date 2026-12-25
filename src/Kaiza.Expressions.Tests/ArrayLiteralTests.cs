@@ -15,7 +15,7 @@ public sealed class ArrayLiteralTests
     [InlineData("[] | sum", 0)]
     public void AggregatesArrayLiteralsWithoutContextValues(string expression, int expected)
     {
-        Assert.Equal((decimal)expected, Assert.IsType<decimal>(_evaluator.Evaluate(expression, _emptyContext)));
+        Assert.Equal((decimal)expected, Assert.IsType<decimal>(_evaluator.Evaluate(expression, _emptyContext, TestContext.Current.CancellationToken)));
     }
 
     [Theory]
@@ -23,7 +23,7 @@ public sealed class ArrayLiteralTests
     [InlineData("[] | count")]
     public void CountsEmptyArrayLiterals(string expression)
     {
-        Assert.Equal(0, Assert.IsType<int>(_evaluator.Evaluate(expression, _emptyContext)));
+        Assert.Equal(0, Assert.IsType<int>(_evaluator.Evaluate(expression, _emptyContext, TestContext.Current.CancellationToken)));
     }
 
     [Theory]
@@ -31,7 +31,7 @@ public sealed class ArrayLiteralTests
     [InlineData("[] | average")]
     public void KeepsTheAggregateRulesForEmptyArrayLiterals(string expression)
     {
-        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _emptyContext));
+        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _emptyContext, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public sealed class ArrayLiteralTests
         };
 
         object?[] result = Assert.IsType<object?[]>(
-            _evaluator.Evaluate("[val + items[0], 'a,b' | upper, sum([1, 2]), null]", context));
+            _evaluator.Evaluate("[val + items[0], 'a,b' | upper, sum([1, 2]), null]", context, TestContext.Current.CancellationToken));
 
         Assert.Equal(new object?[] { 5m, "A,B", 3m, null }, result);
     }
@@ -52,7 +52,7 @@ public sealed class ArrayLiteralTests
     [Fact]
     public void ReturnsAnEmptyArrayForAnEmptyLiteral()
     {
-        Assert.Empty(Assert.IsType<object?[]>(_evaluator.Evaluate("[]", _emptyContext)));
+        Assert.Empty(Assert.IsType<object?[]>(_evaluator.Evaluate("[]", _emptyContext, TestContext.Current.CancellationToken)));
     }
 
     [Theory]
@@ -63,7 +63,7 @@ public sealed class ArrayLiteralTests
     public void ReportsMalformedArrayLiteralPositions(string expression, int position)
     {
         FormatException error = Assert.Throws<FormatException>(
-            () => _evaluator.Evaluate(expression, _emptyContext));
+            () => _evaluator.Evaluate(expression, _emptyContext, TestContext.Current.CancellationToken));
 
         Assert.Contains($"position {position}.", error.Message);
     }

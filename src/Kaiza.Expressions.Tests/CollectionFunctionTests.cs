@@ -33,7 +33,7 @@ public sealed class CollectionFunctionTests
     [InlineData("count(emptyList)", 0)]
     public void ReturnsCountsAndPreservesNumericElementTypes(string expression, int expected)
     {
-        Assert.Equal(expected, Assert.IsType<int>(_evaluator.Evaluate(expression, _context)));
+        Assert.Equal(expected, Assert.IsType<int>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
     }
 
     [Theory]
@@ -45,7 +45,7 @@ public sealed class CollectionFunctionTests
     [InlineData("upper(last(items))", "LAST ITEM")]
     public void ReturnsListElementsAndSupportsChaining(string expression, string expected)
     {
-        Assert.Equal(expected, Assert.IsType<string>(_evaluator.Evaluate(expression, _context)));
+        Assert.Equal(expected, Assert.IsType<string>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
     }
 
     [Theory]
@@ -53,7 +53,7 @@ public sealed class CollectionFunctionTests
     [InlineData("nullableItems | last")]
     public void ReturnsNullElements(string expression)
     {
-        Assert.Null(_evaluator.Evaluate(expression, _context));
+        Assert.Null(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -63,7 +63,7 @@ public sealed class CollectionFunctionTests
     [InlineData("emptyList | last")]
     public void RejectsEmptyCollectionsWhenSelectingAnElement(string expression)
     {
-        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context));
+        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -76,7 +76,7 @@ public sealed class CollectionFunctionTests
     [InlineData("items | last(1)")]
     public void RejectsInvalidInputsAndExtraArguments(string expression)
     {
-        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context));
+        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -94,7 +94,7 @@ public sealed class CollectionFunctionTests
     [InlineData("sum(emptyNumbers)", "0")]
     public void AggregatesNumericCollectionsAsDecimals(string expression, string expected)
     {
-        decimal result = Assert.IsType<decimal>(_evaluator.Evaluate(expression, _context));
+        decimal result = Assert.IsType<decimal>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
 
         Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), result);
     }
@@ -108,7 +108,7 @@ public sealed class CollectionFunctionTests
     [InlineData("emptyNumbers | average")]
     public void RejectsEmptyCollectionsForAggregatesWithoutAnEmptyResult(string expression)
     {
-        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context));
+        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -121,6 +121,6 @@ public sealed class CollectionFunctionTests
     [InlineData("numbers | average(1)")]
     public void RejectsInvalidAggregateInputsAndExtraArguments(string expression)
     {
-        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context));
+        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 }

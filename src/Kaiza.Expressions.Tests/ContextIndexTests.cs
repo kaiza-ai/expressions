@@ -33,13 +33,13 @@ public sealed class ContextIndexTests
     [InlineData("false && prices[2] > 0", false)]
     public void EvaluatesIndexedContextPaths(string expression, bool expected)
     {
-        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context)));
+        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
     }
 
     [Fact]
     public void ReturnsTheOriginalArrayElementType()
     {
-        Assert.Equal(125, Assert.IsType<int>(_evaluator.Evaluate("prices[0]", _context)));
+        Assert.Equal(125, Assert.IsType<int>(_evaluator.Evaluate("prices[0]", _context, TestContext.Current.CancellationToken)));
     }
 
     [Theory]
@@ -50,7 +50,7 @@ public sealed class ContextIndexTests
     [InlineData("empty[0]")]
     public void RejectsIndexesOutsideCollectionBounds(string expression)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => _evaluator.Evaluate(expression, _context));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -62,7 +62,7 @@ public sealed class ContextIndexTests
     [InlineData("rectangular[0]")]
     public void RejectsInvalidIndexOperands(string expression)
     {
-        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context));
+        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -71,7 +71,7 @@ public sealed class ContextIndexTests
     [InlineData("prices[0,1]", 8)]
     public void ReportsMalformedIndexSyntax(string expression, int position)
     {
-        FormatException error = Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, _context));
+        FormatException error = Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
 
         Assert.Contains($"position {position}.", error.Message);
     }

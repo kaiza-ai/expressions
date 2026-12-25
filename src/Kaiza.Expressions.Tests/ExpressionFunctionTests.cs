@@ -21,7 +21,7 @@ public sealed class ExpressionFunctionTests
     [InlineData("val | substr(14, 0) | len", 0)]
     public void AppliesBuiltInFunctionsInPipelineOrder(string expression, int expected)
     {
-        Assert.Equal(expected, Assert.IsType<int>(_evaluator.Evaluate(expression, _context)));
+        Assert.Equal(expected, Assert.IsType<int>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public sealed class ExpressionFunctionTests
 
         object? result = _evaluator.Evaluate(
             "val | format(offset + 1, val | substr(offset, (offset + 1)), offset >= 1, suffix)",
-            _context);
+            _context, TestContext.Current.CancellationToken);
 
         Assert.Equal("bc", result);
     }
@@ -57,7 +57,7 @@ public sealed class ExpressionFunctionTests
             return "default";
         });
 
-        Assert.Equal("default", _evaluator.Evaluate(expression, _context));
+        Assert.Equal("default", _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -69,13 +69,13 @@ public sealed class ExpressionFunctionTests
     {
         _evaluator.RegisterFunction("twice", (input, _) => Convert.ToDecimal(input) * 2);
 
-        Assert.Equal((decimal)expected, Assert.IsType<decimal>(_evaluator.Evaluate(expression, _context)));
+        Assert.Equal((decimal)expected, Assert.IsType<decimal>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
     }
 
     [Fact]
     public void ComparesPipelineResults()
     {
-        Assert.True(Assert.IsType<bool>(_evaluator.Evaluate("val | len >= 14", _context)));
+        Assert.True(Assert.IsType<bool>(_evaluator.Evaluate("val | len >= 14", _context, TestContext.Current.CancellationToken)));
     }
 
     [Fact]
@@ -83,10 +83,10 @@ public sealed class ExpressionFunctionTests
     {
         _evaluator.RegisterFunction("identity", (input, _) => input);
 
-        Assert.Equal("abcdefghijklmn", _evaluator.Evaluate("val | identity", _context));
+        Assert.Equal("abcdefghijklmn", _evaluator.Evaluate("val | identity", _context, TestContext.Current.CancellationToken));
         Assert.Throws<KeyNotFoundException>(
-            () => new ExpressionEvaluator().Evaluate("val | identity", _context));
-        Assert.Throws<KeyNotFoundException>(() => _evaluator.Evaluate("val | Identity", _context));
+            () => new ExpressionEvaluator().Evaluate("val | identity", _context, TestContext.Current.CancellationToken));
+        Assert.Throws<KeyNotFoundException>(() => _evaluator.Evaluate("val | Identity", _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -105,7 +105,7 @@ public sealed class ExpressionFunctionTests
     {
         _evaluator.RegisterFunction("identity", (input, _) => input);
         Assert.Throws<ArgumentException>(() => _evaluator.RegisterFunction("identity", (_, _) => null));
-        Assert.Equal("abcdefghijklmn", _evaluator.Evaluate("val | identity", _context));
+        Assert.Equal("abcdefghijklmn", _evaluator.Evaluate("val | identity", _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -116,7 +116,7 @@ public sealed class ExpressionFunctionTests
     [InlineData("val | substr(1 2)", 15)]
     public void ReportsInvalidPipeSyntax(string expression, int position)
     {
-        FormatException error = Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, _context));
+        FormatException error = Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
         Assert.Contains($"position {position}.", error.Message);
     }
 
@@ -131,12 +131,12 @@ public sealed class ExpressionFunctionTests
     [InlineData("val | substr(suffix, 2)")]
     public void RejectsInvalidBuiltInArguments(string expression)
     {
-        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context));
+        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public void RejectsSubstringOutsideInputBounds()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => _evaluator.Evaluate("val | substr(13, 2)", _context));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _evaluator.Evaluate("val | substr(13, 2)", _context, TestContext.Current.CancellationToken));
     }
 }

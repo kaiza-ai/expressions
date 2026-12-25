@@ -20,7 +20,7 @@ public sealed class ExpressionTemplateTests
         const string template = "Hello {{ name }}\r\n\r\nYou are number {{ val + 1 }} in the queue ";
 
         Assert.Equal("Hello Sam\r\n\r\nYou are number 5 in the queue ",
-            _evaluator.EvaluateTemplate(template, _context));
+            _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -34,7 +34,7 @@ public sealed class ExpressionTemplateTests
     [InlineData("{{ sum([1, 2]) }} {{ name | upper }}", "3 SAM")]
     public void RendersTextAndExpressionResults(string template, string expected)
     {
-        Assert.Equal(expected, _evaluator.EvaluateTemplate(template, _context));
+        Assert.Equal(expected, _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -44,7 +44,7 @@ public sealed class ExpressionTemplateTests
     [InlineData("""{{ "ends with \\" }}""", "ends with \\")]
     public void IgnoresPlaceholderDelimitersInsideQuotedStrings(string template, string expected)
     {
-        Assert.Equal(expected, _evaluator.EvaluateTemplate(template, _context));
+        Assert.Equal(expected, _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -52,7 +52,7 @@ public sealed class ExpressionTemplateTests
     {
         _evaluator.RegisterFunction("greet", (input, arguments) => $"{arguments[0]} {input}");
 
-        Assert.Equal("Welcome Sam!", _evaluator.EvaluateTemplate("{{ greet(name, 'Welcome') }}!", _context));
+        Assert.Equal("Welcome Sam!", _evaluator.EvaluateTemplate("{{ greet(name, 'Welcome') }}!", _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public sealed class ExpressionTemplateTests
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
-            Assert.Equal("4.5", _evaluator.EvaluateTemplate("{{ val + .5 }}", _context));
+            Assert.Equal("4.5", _evaluator.EvaluateTemplate("{{ val + .5 }}", _context, TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -76,13 +76,13 @@ public sealed class ExpressionTemplateTests
     [InlineData("{{ val + }}")]
     public void RejectsMalformedPlaceholders(string template)
     {
-        Assert.Throws<FormatException>(() => _evaluator.EvaluateTemplate(template, _context));
+        Assert.Throws<FormatException>(() => _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public void ReportsUnknownVariables()
     {
-        Assert.Throws<KeyNotFoundException>(() => _evaluator.EvaluateTemplate("{{ missing }}", _context));
+        Assert.Throws<KeyNotFoundException>(() => _evaluator.EvaluateTemplate("{{ missing }}", _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -99,7 +99,7 @@ public sealed class ExpressionTemplateTests
     [InlineData("{% if false %}A{% endif %}{% if true %}B{% endif %}", "B")]
     public void RendersTheSelectedConditionalBranch(string template, string expected)
     {
-        Assert.Equal(expected, _evaluator.EvaluateTemplate(template, _context));
+        Assert.Equal(expected, _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -112,7 +112,7 @@ public sealed class ExpressionTemplateTests
     [InlineData("{% for n in [1, 2, 3] %}{% if n == 1 %}A{% elif n == 2 %}B{% else %}C{% endif %}{% endfor %}", "ABC")]
     public void RendersTheFirstMatchingElifBranchOrFallback(string template, string expected)
     {
-        Assert.Equal(expected, _evaluator.EvaluateTemplate(template, _context));
+        Assert.Equal(expected, _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public sealed class ExpressionTemplateTests
             "{% if check(1) %}{{ missing }}{% elif check(2) %}matched" +
             "{% elif check(3) %}{{ missing }}{% else %}{{ missing }}{% endif %}";
 
-        Assert.Equal("matched", _evaluator.EvaluateTemplate(template, _context));
+        Assert.Equal("matched", _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
         Assert.Equal(new[] { 1m, 2m }, checkedValues);
     }
 
@@ -146,9 +146,9 @@ public sealed class ExpressionTemplateTests
             "{% if check(false) %}{{ missing }}{% if check(true) %}A{% else %}B{% endif %}" +
             "{% else %}{{ name }}{% endif %}";
 
-        Assert.Equal("Sam", _evaluator.EvaluateTemplate(template, _context));
+        Assert.Equal("Sam", _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
         Assert.Equal(1, calls);
-        Assert.Equal("Sam", _evaluator.EvaluateTemplate("{% if true %}{{ name }}{% else %}{{ missing }}{% endif %}", _context));
+        Assert.Equal("Sam", _evaluator.EvaluateTemplate("{% if true %}{{ name }}{% else %}{{ missing }}{% endif %}", _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -158,7 +158,7 @@ public sealed class ExpressionTemplateTests
     [InlineData("{% if false %}{% elif null %}yes{% endif %}")]
     public void RejectsNonBooleanConditions(string template)
     {
-        Assert.Throws<InvalidOperationException>(() => _evaluator.EvaluateTemplate(template, _context));
+        Assert.Throws<InvalidOperationException>(() => _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -180,6 +180,6 @@ public sealed class ExpressionTemplateTests
     [InlineData("{% for item in [] %}{% elif true %}{% endfor %}")]
     public void RejectsMalformedConditionalBlocks(string template)
     {
-        Assert.Throws<FormatException>(() => _evaluator.EvaluateTemplate(template, _context));
+        Assert.Throws<FormatException>(() => _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
     }
 }

@@ -6,22 +6,24 @@ internal static class DateFunctions
 {
     internal static void Register(ExpressionEvaluator evaluator)
     {
-        evaluator.RegisterFunction("parseDate", ParseDate);
-        evaluator.RegisterFunction("formatDate", FormatDate);
+        evaluator.RegisterBudgetedFunction("parseDate", ParseDate);
+        evaluator.RegisterBudgetedFunction("formatDate", FormatDate);
         evaluator.RegisterFunction("addDays", AddDays);
     }
 
-    private static object ParseDate(object? input, IReadOnlyList<object?> arguments)
+    private static object ParseDate(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget)
     {
         if (input is not string text || arguments.Count > 1)
             throw new InvalidOperationException("parseDate requires a string input and accepts one optional format.");
 
+        string? format = arguments.Count == 0 ? null : RequireFormat("parseDate", arguments[0]);
+        budget.ChargeSteps((long)text.Length + (format?.Length ?? 0));
+
         const DateTimeStyles styles = DateTimeStyles.AssumeUniversal;
         DateTimeOffset date;
-        bool parsed = arguments.Count == 0
+        bool parsed = format is null
             ? DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, styles, out date)
-            : DateTimeOffset.TryParseExact(text, RequireFormat("parseDate", arguments[0]),
-                CultureInfo.InvariantCulture, styles, out date);
+            : DateTimeOffset.TryParseExact(text, format, CultureInfo.InvariantCulture, styles, out date);
 
         if (!parsed)
             throw new FormatException("parseDate could not parse the input as a date.");
@@ -29,12 +31,13 @@ internal static class DateFunctions
         return date;
     }
 
-    private static object FormatDate(object? input, IReadOnlyList<object?> arguments)
+    private static object FormatDate(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget)
     {
         if (arguments.Count != 1)
             throw new InvalidOperationException("formatDate requires one format argument.");
 
         string format = RequireFormat("formatDate", arguments[0]);
+        budget.ChargeSteps(format.Length);
         return input switch
         {
             DateOnly date => date.ToString(format, CultureInfo.InvariantCulture),

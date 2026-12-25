@@ -2,14 +2,18 @@ using System.Text;
 
 namespace Kaiza.Expressions;
 
-internal sealed class ExpressionLexer(string source)
+internal sealed class ExpressionLexer(string source, CancellationToken cancellationToken)
 {
     private int _position;
 
     public Token Read()
     {
+        cancellationToken.ThrowIfCancellationRequested();
         while (_position < source.Length && char.IsWhiteSpace(source[_position]))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             _position++;
+        }
 
         int start = _position;
         if (start == source.Length)
@@ -32,7 +36,10 @@ internal sealed class ExpressionLexer(string source)
         else if (IsIdentifierStart(character))
         {
             while (_position < source.Length && IsIdentifierPart(source[_position]))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
                 _position++;
+            }
 
             kind = GetWordKind(source.AsSpan(start, _position - start));
         }
@@ -68,6 +75,7 @@ internal sealed class ExpressionLexer(string source)
         var value = new StringBuilder();
         while (_position < source.Length)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             char character = source[_position++];
             if (character == quote)
                 return new Token(TokenKind.String, start, _position - start, value.ToString());
@@ -137,6 +145,9 @@ internal sealed class ExpressionLexer(string source)
     private void ReadDigits()
     {
         while (IsNextDigit())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             _position++;
+        }
     }
 }

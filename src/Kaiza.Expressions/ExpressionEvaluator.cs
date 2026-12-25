@@ -25,11 +25,27 @@ namespace Kaiza.Expressions;
 /// </remarks>
 public sealed class ExpressionEvaluator
 {
-    private readonly ConcurrentDictionary<string, ExpressionFunction> _functions =
-        new(StringComparer.Ordinal);
+    internal delegate object? BudgetedFunction(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget);
 
-    public ExpressionEvaluator()
+    private readonly ConcurrentDictionary<string, BudgetedFunction> _functions =
+        new(StringComparer.Ordinal);
+    private readonly EvaluationLimits _limits;
+
+    /// <summary>Creates an evaluator with the default resource limits.</summary>
+    public ExpressionEvaluator() : this(new EvaluationLimits())
     {
+    }
+
+    /// <summary>Creates an evaluator with the supplied resource limits.</summary>
+    public ExpressionEvaluator(EvaluationLimits limits)
+    {
+        ArgumentNullException.ThrowIfNull(limits);
+        ArgumentOutOfRangeException.ThrowIfNegative(limits.MaxInputLength, nameof(limits.MaxInputLength));
+        ArgumentOutOfRangeException.ThrowIfNegative(limits.MaxEvaluationSteps, nameof(limits.MaxEvaluationSteps));
+        ArgumentOutOfRangeException.ThrowIfNegative(limits.MaxLoopIterations, nameof(limits.MaxLoopIterations));
+        ArgumentOutOfRangeException.ThrowIfNegative(limits.MaxTemplateOutputLength, nameof(limits.MaxTemplateOutputLength));
+        _limits = limits;
+
         StringFunctions.Register(this);
         MathFunctions.Register(this);
         DateFunctions.Register(this);
@@ -45,8 +61,13 @@ public sealed class ExpressionEvaluator
     /// <exception cref="ArgumentException">The name is invalid or already registered.</exception>
     public void RegisterFunction(string name, ExpressionFunction function)
     {
-        ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(function);
+        RegisterBudgetedFunction(name, (input, arguments, _) => function(input, arguments));
+    }
+
+    internal void RegisterBudgetedFunction(string name, BudgetedFunction function)
+    {
+        ArgumentNullException.ThrowIfNull(name);
 
         if (!ExpressionLexer.IsIdentifier(name))
             throw new ArgumentException("A function name must be an expression identifier.", nameof(name));
@@ -75,12 +96,25 @@ public sealed class ExpressionEvaluator
     /// <exception cref="KeyNotFoundException">A variable, member, or function name is unknown.</exception>
     /// <exception cref="InvalidOperationException">An operation has unsupported operands or nesting.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A collection index is out of bounds.</exception>
-    public object? Evaluate(string expression, IReadOnlyDictionary<string, object?> context)
+    /// <exception cref="EvaluationLimitExceededException">Evaluation exceeded a configured limit.</exception>
+    public object? Evaluate(string expression, IReadOnlyDictionary<string, object?> context) =>
+        Evaluate(expression, context, CancellationToken.None);
+
+    /// <summary>Evaluates an expression with cooperative cancellation.</summary>
+    /// <exception cref="EvaluationLimitExceededException">Evaluation exceeded a configured limit.</exception>
+    /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
+    public object? Evaluate(string expression, IReadOnlyDictionary<string, object?> context,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(expression);
         ArgumentNullException.ThrowIfNull(context);
 
-        return EvaluateExpression(expression, name => GetVariable(name, context));
+        var budget = new EvaluationBudget(_limits, cancellationToken);
+        budget.CheckInput(expression.Length);
+        ExpressionNode root = new ExpressionParser(expression, cancellationToken).Parse();
+        object? result = EvaluateNode(root, name => GetVariable(name, context), budget);
+        cancellationToken.ThrowIfCancellationRequested();
+        return result;
     }
 
     /// <summary>
@@ -97,18 +131,23 @@ public sealed class ExpressionEvaluator
     /// </remarks>
     /// <exception cref="FormatException">A placeholder, block, or evaluated expression has invalid syntax.</exception>
     /// <exception cref="InvalidOperationException">A condition does not return a Boolean.</exception>
-    public string EvaluateTemplate(string template, IReadOnlyDictionary<string, object?> context)
+    /// <exception cref="EvaluationLimitExceededException">Rendering exceeded a configured limit.</exception>
+    public string EvaluateTemplate(string template, IReadOnlyDictionary<string, object?> context) =>
+        EvaluateTemplate(template, context, CancellationToken.None);
+
+    /// <summary>Renders a template with cooperative cancellation.</summary>
+    /// <exception cref="EvaluationLimitExceededException">Rendering exceeded a configured limit.</exception>
+    /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
+    public string EvaluateTemplate(string template, IReadOnlyDictionary<string, object?> context,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(template);
         ArgumentNullException.ThrowIfNull(context);
 
-        return TemplateRenderer.Render(template, EvaluateExpression, name => GetVariable(name, context));
-    }
-
-    private object? EvaluateExpression(string expression, Func<string, object?> resolve)
-    {
-        ExpressionNode root = new ExpressionParser(expression).Parse();
-        return EvaluateNode(root, resolve);
+        var budget = new EvaluationBudget(_limits, cancellationToken);
+        budget.CheckInput(template.Length);
+        return TemplateRenderer.Render(template, (node, resolve) => EvaluateNode(node, resolve, budget),
+            name => GetVariable(name, context), budget);
     }
 
     private static object? GetVariable(string name, IReadOnlyDictionary<string, object?> context) =>
@@ -116,42 +155,44 @@ public sealed class ExpressionEvaluator
             ? value
             : throw new KeyNotFoundException($"Unknown variable '{name}'.");
 
-    private object? EvaluateNode(ExpressionNode node, Func<string, object?> resolve)
+    private object? EvaluateNode(ExpressionNode node, Func<string, object?> resolve, EvaluationBudget budget)
     {
+        budget.ChargeSteps();
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw new InvalidOperationException("The expression is too deeply nested to evaluate.");
 
         return node switch
         {
             LiteralNode literal => literal.Value,
-            ArrayLiteralNode array => EvaluateArrayLiteral(array, resolve),
-            VariableNode variable => EvaluateVariable(variable, resolve),
-            UnaryNode unary => EvaluateUnary(unary.Operator, EvaluateNode(unary.Operand, resolve)),
-            BinaryNode binary => EvaluateBinary(binary, resolve),
-            FunctionCallNode call => EvaluateFunctionCall(call, resolve),
+            ArrayLiteralNode array => EvaluateArrayLiteral(array, resolve, budget),
+            VariableNode variable => EvaluateVariable(variable, resolve, budget),
+            UnaryNode unary => EvaluateUnary(unary.Operator, EvaluateNode(unary.Operand, resolve, budget)),
+            BinaryNode binary => EvaluateBinary(binary, resolve, budget),
+            FunctionCallNode call => EvaluateFunctionCall(call, resolve, budget),
             _ => throw new InvalidOperationException("Unknown expression node.")
         };
     }
 
-    private object?[] EvaluateArrayLiteral(ArrayLiteralNode array, Func<string, object?> resolve)
+    private object?[] EvaluateArrayLiteral(ArrayLiteralNode array, Func<string, object?> resolve, EvaluationBudget budget)
     {
         var values = new object?[array.Elements.Count];
         for (int index = 0; index < values.Length; index++)
-            values[index] = EvaluateNode(array.Elements[index], resolve);
+            values[index] = EvaluateNode(array.Elements[index], resolve, budget);
 
         return values;
     }
 
-    private object? EvaluateVariable(VariableNode variable, Func<string, object?> resolve)
+    private object? EvaluateVariable(VariableNode variable, Func<string, object?> resolve, EvaluationBudget budget)
     {
         object? value = resolve(variable.Name);
 
         foreach (ContextAccess access in variable.Path)
         {
+            budget.ChargeSteps();
             value = access switch
             {
                 MemberAccess member => GetMember(value, member.Name),
-                IndexAccess index => GetItem(value, EvaluateNode(index.Index, resolve)),
+                IndexAccess index => GetItem(value, EvaluateNode(index.Index, resolve, budget)),
                 _ => throw new InvalidOperationException("Unknown context access.")
             };
         }
@@ -212,20 +253,20 @@ public sealed class ExpressionEvaluator
         throw new KeyNotFoundException($"Unknown member '{name}'.");
     }
 
-    private object? EvaluateFunctionCall(FunctionCallNode call, Func<string, object?> resolve)
+    private object? EvaluateFunctionCall(FunctionCallNode call, Func<string, object?> resolve, EvaluationBudget budget)
     {
         if (!_functions.TryGetValue(call.Name, out var function))
             throw new KeyNotFoundException($"Unknown function '{call.Name}'.");
 
-        object? input = EvaluateNode(call.Arguments[0], resolve);
-        if (call.Arguments.Count == 1)
-            return function(input, Array.Empty<object?>());
-
-        var arguments = new object?[call.Arguments.Count - 1];
+        object? input = EvaluateNode(call.Arguments[0], resolve, budget);
+        object?[] arguments = call.Arguments.Count == 1 ? Array.Empty<object?>() : new object?[call.Arguments.Count - 1];
         for (int index = 0; index < arguments.Length; index++)
-            arguments[index] = EvaluateNode(call.Arguments[index + 1], resolve);
+            arguments[index] = EvaluateNode(call.Arguments[index + 1], resolve, budget);
 
-        return function(input, arguments);
+        budget.CancellationToken.ThrowIfCancellationRequested();
+        object? result = function(input, arguments, budget);
+        budget.CancellationToken.ThrowIfCancellationRequested();
+        return result;
     }
 
     private static object EvaluateUnary(TokenKind operation, object? operand) => operation switch
@@ -236,18 +277,24 @@ public sealed class ExpressionEvaluator
         _ => throw new InvalidOperationException("Unknown unary operator.")
     };
 
-    private object EvaluateBinary(BinaryNode binary, Func<string, object?> resolve)
+    private object EvaluateBinary(BinaryNode binary, Func<string, object?> resolve, EvaluationBudget budget)
     {
         TokenKind operation = binary.Operator;
-        object? left = EvaluateNode(binary.Left, resolve);
+        object? left = EvaluateNode(binary.Left, resolve, budget);
         if (operation == TokenKind.And)
-            return RequireBoolean(left) && RequireBoolean(EvaluateNode(binary.Right, resolve));
+            return RequireBoolean(left) && RequireBoolean(EvaluateNode(binary.Right, resolve, budget));
         if (operation == TokenKind.Or)
-            return RequireBoolean(left) || RequireBoolean(EvaluateNode(binary.Right, resolve));
+            return RequireBoolean(left) || RequireBoolean(EvaluateNode(binary.Right, resolve, budget));
 
-        object? right = EvaluateNode(binary.Right, resolve);
+        object? right = EvaluateNode(binary.Right, resolve, budget);
         if (operation is TokenKind.Equal or TokenKind.NotEqual)
         {
+            if (left is string leftText && right is string rightText &&
+                leftText.Length == rightText.Length && !ReferenceEquals(leftText, rightText))
+            {
+                budget.ChargeSteps(leftText.Length);
+            }
+
             bool equal = ExpressionNumbers.IsNumber(left) && ExpressionNumbers.IsNumber(right)
                 ? Convert.ToDecimal(left) == Convert.ToDecimal(right)
                 : Equals(left, right);

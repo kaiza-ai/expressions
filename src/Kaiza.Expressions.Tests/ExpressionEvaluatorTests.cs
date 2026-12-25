@@ -23,7 +23,7 @@ public sealed class ExpressionEvaluatorTests
     [InlineData(" rate + .5 ", 3)]
     public void EvaluatesArithmetic(string expression, int expected)
     {
-        Assert.Equal((decimal)expected, Assert.IsType<decimal>(_evaluator.Evaluate(expression, _context)));
+        Assert.Equal((decimal)expected, Assert.IsType<decimal>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
     }
 
     [Theory]
@@ -39,15 +39,15 @@ public sealed class ExpressionEvaluatorTests
     [InlineData("true == false", false)]
     public void EvaluatesComparisons(string expression, bool expected)
     {
-        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context)));
+        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
     }
 
     [Fact]
     public void ReturnsUnmodifiedContextValues()
     {
-        Assert.Equal(100, Assert.IsType<int>(_evaluator.Evaluate("val", _context)));
-        Assert.Equal("ready", _evaluator.Evaluate("label", _context));
-        Assert.Null(_evaluator.Evaluate("empty", _context));
+        Assert.Equal(100, Assert.IsType<int>(_evaluator.Evaluate("val", _context, TestContext.Current.CancellationToken)));
+        Assert.Equal("ready", _evaluator.Evaluate("label", _context, TestContext.Current.CancellationToken));
+        Assert.Null(_evaluator.Evaluate("empty", _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -59,7 +59,7 @@ public sealed class ExpressionEvaluatorTests
     [InlineData("val = 100", 4)]
     public void ReportsSyntaxErrorPositions(string expression, int position)
     {
-        FormatException error = Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, _context));
+        FormatException error = Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
         Assert.Contains($"position {position}.", error.Message);
     }
 
@@ -67,7 +67,7 @@ public sealed class ExpressionEvaluatorTests
     public void ReportsMissingVariable()
     {
         KeyNotFoundException error = Assert.Throws<KeyNotFoundException>(
-            () => _evaluator.Evaluate("missing + 100", _context));
+            () => _evaluator.Evaluate("missing + 100", _context, TestContext.Current.CancellationToken));
         Assert.Contains("missing", error.Message);
     }
 
@@ -77,12 +77,12 @@ public sealed class ExpressionEvaluatorTests
     [InlineData("-empty")]
     public void RejectsNonNumericOperands(string expression)
     {
-        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context));
+        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public void ReportsDivisionByZero()
     {
-        Assert.Throws<DivideByZeroException>(() => _evaluator.Evaluate("val / 0", _context));
+        Assert.Throws<DivideByZeroException>(() => _evaluator.Evaluate("val / 0", _context, TestContext.Current.CancellationToken));
     }
 }
