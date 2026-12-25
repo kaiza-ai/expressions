@@ -5,8 +5,8 @@ namespace Kaiza.Expressions;
 
 internal sealed class ExpressionParser(string source, CancellationToken cancellationToken)
 {
-    private const int PipePrecedence = 7;
-    private const int UnaryPrecedence = 8;
+    private const int PipePrecedence = 8;
+    private const int UnaryPrecedence = 9;
     private readonly ExpressionLexer _lexer = new(source, cancellationToken);
     private Token _current;
 
@@ -37,7 +37,8 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
                 continue;
             }
 
-            ExpressionNode right = ParseExpression(precedence + 1);
+            // Coalescing is right-associative.
+            ExpressionNode right = ParseExpression(operation == TokenKind.Coalesce ? precedence : precedence + 1);
             left = new BinaryNode(left, operation, right);
         }
 
@@ -148,13 +149,14 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
         if (_current.Kind == TokenKind.OpenParenthesis)
             return ParseFunctionCall(name);
 
-        if (_current.Kind is not (TokenKind.Dot or TokenKind.OpenBracket))
+        if (!IsPathAccess(_current.Kind))
             return new VariableNode(name, Array.Empty<ContextAccess>());
 
         var path = new List<ContextAccess>();
-        while (_current.Kind is TokenKind.Dot or TokenKind.OpenBracket)
+        while (IsPathAccess(_current.Kind))
         {
-            if (Advance().Kind == TokenKind.OpenBracket)
+            TokenKind access = Advance().Kind;
+            if (access == TokenKind.OpenBracket)
             {
                 ExpressionNode index = ParseExpression();
                 if (_current.Kind != TokenKind.CloseBracket)
@@ -169,11 +171,14 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
                 throw Expected("a member name");
 
             Token member = Advance();
-            path.Add(new MemberAccess(source.Substring(member.Position, member.Length)));
+            path.Add(new MemberAccess(source.Substring(member.Position, member.Length), access == TokenKind.NullSafeDot));
         }
 
         return new VariableNode(name, path);
     }
+
+    private static bool IsPathAccess(TokenKind kind) =>
+        kind is TokenKind.Dot or TokenKind.NullSafeDot or TokenKind.OpenBracket;
 
     private Token Advance()
     {
@@ -187,12 +192,13 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
 
     private static int GetPrecedence(TokenKind kind) => kind switch
     {
-        TokenKind.Or => 1,
-        TokenKind.And => 2,
-        TokenKind.Equal or TokenKind.NotEqual => 3,
-        TokenKind.Less or TokenKind.LessOrEqual or TokenKind.Greater or TokenKind.GreaterOrEqual => 4,
-        TokenKind.Plus or TokenKind.Minus => 5,
-        TokenKind.Multiply or TokenKind.Divide => 6,
+        TokenKind.Coalesce => 1,
+        TokenKind.Or => 2,
+        TokenKind.And => 3,
+        TokenKind.Equal or TokenKind.NotEqual => 4,
+        TokenKind.Less or TokenKind.LessOrEqual or TokenKind.Greater or TokenKind.GreaterOrEqual => 5,
+        TokenKind.Plus or TokenKind.Minus => 6,
+        TokenKind.Multiply or TokenKind.Divide => 7,
         TokenKind.Pipe => PipePrecedence,
         _ => 0
     };

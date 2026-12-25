@@ -104,6 +104,8 @@ public sealed class ExpressionEvaluator
     /// for quotes, backslash, newline, carriage return, and tab.
     /// Array literals contain comma-separated expressions in brackets. <c>[]</c> is an empty array.
     /// Dot notation follows dictionary keys and public readable instance properties from a context variable.
+    /// Null-safe member access (<c>?.</c>) returns null for the rest of a path if its receiver is null.
+    /// Null coalescing (<c>??</c>) evaluates its right operand only when the left operand is null.
     /// Brackets index one-dimensional arrays and <see cref="IList"/> values using zero-based whole numbers.
     /// Pipes chain from left to right and bind more tightly than binary arithmetic and comparisons.
     /// A direct function call passes its input as the first argument.
@@ -223,6 +225,9 @@ public sealed class ExpressionEvaluator
         foreach (ContextAccess access in variable.Path)
         {
             budget.ChargeSteps();
+            if (value is null && access is MemberAccess { NullSafe: true })
+                return null;
+
             value = access switch
             {
                 MemberAccess member => GetMember(value, member.Name),
@@ -311,10 +316,13 @@ public sealed class ExpressionEvaluator
         _ => throw new InvalidOperationException("Unknown unary operator.")
     };
 
-    private object EvaluateBinary(BinaryNode binary, Func<string, object?> resolve, EvaluationBudget budget)
+    private object? EvaluateBinary(BinaryNode binary, Func<string, object?> resolve, EvaluationBudget budget)
     {
         TokenKind operation = binary.Operator;
         object? left = EvaluateNode(binary.Left, resolve, budget);
+        if (operation == TokenKind.Coalesce)
+            return left ?? EvaluateNode(binary.Right, resolve, budget);
+
         if (operation == TokenKind.And)
             return RequireBoolean(left) && RequireBoolean(EvaluateNode(binary.Right, resolve, budget));
         if (operation == TokenKind.Or)

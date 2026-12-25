@@ -10,7 +10,7 @@ internal sealed record VariableNode(string Name, IReadOnlyList<ContextAccess> Pa
 
 internal abstract record ContextAccess;
 
-internal sealed record MemberAccess(string Name) : ContextAccess;
+internal sealed record MemberAccess(string Name, bool NullSafe) : ContextAccess;
 
 internal sealed record IndexAccess(ExpressionNode Index) : ContextAccess;
 
@@ -39,6 +39,7 @@ internal enum TokenKind
     CloseBracket,
     Comma,
     Dot,
+    NullSafeDot,
     Pipe,
     Plus,
     Minus,
@@ -52,5 +53,6 @@ internal enum TokenKind
     NotEqual,
     Not,
     And,
-    Or
+    Or,
+    Coalesce
 }

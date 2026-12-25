@@ -53,6 +53,8 @@ internal sealed class ExpressionLexer(string source, CancellationToken cancellat
                 ']' => TokenKind.CloseBracket,
                 ',' => TokenKind.Comma,
                 '.' => TokenKind.Dot,
+                '?' when Match('.') => TokenKind.NullSafeDot,
+                '?' when Match('?') => TokenKind.Coalesce,
                 '|' => Match('|') ? TokenKind.Or : TokenKind.Pipe,
                 '&' when Match('&') => TokenKind.And,
                 '+' => TokenKind.Plus,
