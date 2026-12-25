@@ -22,6 +22,7 @@ namespace Kaiza.Expressions;
 /// <c>count</c> returns zero for an empty collection. <c>first</c> and <c>last</c> require at least one item.
 /// <c>sum</c>, <c>min</c>, <c>max</c>, and <c>average</c> aggregate numeric arrays and lists as decimals.
 /// <c>sum</c> returns zero for an empty collection. <c>min</c>, <c>max</c>, and <c>average</c> require at least one item.
+/// <c>toNumber</c>, <c>toString</c>, and <c>toBoolean</c> explicitly convert values.
 /// </remarks>
 public sealed class ExpressionEvaluator
 {
@@ -50,6 +51,7 @@ public sealed class ExpressionEvaluator
         MathFunctions.Register(this);
         DateFunctions.Register(this);
         CollectionFunctions.Register(this);
+        ConversionFunctions.Register(this);
     }
 
     /// <summary>Registers a function on this evaluator under a case-sensitive name.</summary>

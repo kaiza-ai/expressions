@@ -82,6 +82,14 @@ The signatures below show pipe form. For example, `value | round(2)` is equivale
 | Math | `abs`, `round`, `round(places)`, `floor`, `ceil` | Results are decimals. `round` defaults to zero decimal places, accepts 0–28 places, and rounds midpoints to even. |
 | Date | `parseDate`, `parseDate(format)`, `formatDate(format)`, `addDays(days)` | Parsing and formatting use invariant culture. `parseDate` returns a `DateTimeOffset` and assumes UTC when the text has no offset. `formatDate` and `addDays` accept `DateOnly`, `DateTime`, or `DateTimeOffset`. `addDays` accepts signed whole days and preserves the input type. |
 | Collection | `count`, `first`, `last`, `sum`, `min`, `max`, `average` | Accept one-dimensional arrays and `IList` values. The numeric aggregates return decimals. On empty collections, `count` and `sum` return zero. The other functions raise `InvalidOperationException`. |
+| Conversion | `toNumber`, `toString`, `toBoolean` | Explicit conversions to decimal numbers, text, and Booleans. |
+
+### Type conversions
+
+- `toNumber` returns a decimal from a numeric value, a Boolean (`true` becomes `1`, `false` becomes `0`), or invariant numeric text. Text accepts signs, decimal points, and exponents. Use `.` as the decimal separator. For example, `toNumber('12.50') + 1` returns `13.50`.
+- `toString` uses invariant formatting, like template substitutions. `null | toString` returns an empty string, and `toString(true)` returns `True`.
+- `toBoolean` accepts Booleans, finite numbers, and `true` or `false` text with optional surrounding whitespace and any casing. Zero becomes `false`, and other numbers become `true`. For example, `' TRUE ' | toBoolean` returns `true`.
+- Each conversion takes one input. Unparseable text raises `FormatException`, unsupported input types raise `InvalidOperationException`, and values outside the decimal range raise `OverflowException` in `toNumber`.
 
 ### Custom functions
 
