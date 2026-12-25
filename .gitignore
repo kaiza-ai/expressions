@@ -1,3 +1,28 @@
-**/bin/
-**/obj/
-**/TestResults/
+# .NET build and package output
+bin/
+obj/
+/artifacts/
+*.nupkg
+*.snupkg
+
+# Test and coverage output
+TestResults/
+*.trx
+coverage.cobertura.xml
+coverage.opencover.xml
+coverage.json
+
+# IDE caches and user settings
+.vs/
+.idea/
+*.rsuser
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+
+# OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini

@@ -35,14 +35,15 @@ public sealed class DirectFunctionCallTests
     [Fact]
     public void DirectAndPipeCallsShareCustomFunctions()
     {
-        _evaluator.RegisterFunction("join", (input, arguments) =>
+        ExpressionFunction join = (input, arguments) =>
         {
             string text = Assert.IsType<string>(input);
             Assert.Collection(arguments,
                 argument => Assert.Equal("bc", Assert.IsType<string>(argument)),
                 argument => Assert.Equal(3m, Assert.IsType<decimal>(argument)));
             return text + arguments[0] + arguments[1];
-        });
+        };
+        _evaluator.RegisterFunction("join", join);
 
         Assert.Equal("prefixbc3", _evaluator.Evaluate("join('prefix', substr(val, start, 2), 1 + 2)", _context));
         Assert.Equal("prefixbc3", _evaluator.Evaluate("'prefix' | join(substr(val, start, 2), 1 + 2)", _context));

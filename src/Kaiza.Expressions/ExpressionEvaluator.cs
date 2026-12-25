@@ -25,7 +25,7 @@ namespace Kaiza.Expressions;
 /// </remarks>
 public sealed class ExpressionEvaluator
 {
-    private readonly ConcurrentDictionary<string, Func<object?, IReadOnlyList<object?>, object?>> _functions =
+    private readonly ConcurrentDictionary<string, ExpressionFunction> _functions =
         new(StringComparer.Ordinal);
 
     public ExpressionEvaluator()
@@ -43,7 +43,7 @@ public sealed class ExpressionEvaluator
     /// the evaluated additional arguments in order.
     /// </param>
     /// <exception cref="ArgumentException">The name is invalid or already registered.</exception>
-    public void RegisterFunction(string name, Func<object?, IReadOnlyList<object?>, object?> function)
+    public void RegisterFunction(string name, ExpressionFunction function)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(function);

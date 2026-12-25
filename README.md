@@ -66,10 +66,11 @@ The signatures below show pipe form. For example, `value | round(2)` is equivale
 
 ### Custom functions
 
-`RegisterFunction` associates a case-sensitive name with a callback on one evaluator instance. The callback receives the input and the evaluated additional arguments in order. Function names must be valid expression identifiers. Duplicate registrations raise `ArgumentException`.
+`RegisterFunction` associates a case-sensitive name with an `ExpressionFunction` delegate on one evaluator instance. The delegate receives the input and the evaluated additional arguments in order. Function names must be valid expression identifiers. Duplicate registrations raise `ArgumentException`.
 
 ~~~csharp
-evaluator.RegisterFunction("greet", (input, arguments) => $"{arguments[0]} {input}");
+ExpressionFunction greet = (input, arguments) => $"{arguments[0]} {input}";
+evaluator.RegisterFunction("greet", greet);
 
 evaluator.Evaluate("name | greet('Hello')", context); // "Hello Sam"
 evaluator.Evaluate("greet(name, 'Hello')", context);  // "Hello Sam"
