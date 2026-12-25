@@ -38,6 +38,7 @@ string message = evaluator.EvaluateTemplate(
 | --- | --- |
 | Context variables and arithmetic | `val + 100` |
 | Nested dictionary keys and public readable C# properties | `order.customer.status == 'approved'` |
+| Dictionary indexing with literal or computed string keys | `headers['content-type']` or `headers[key]` |
 | Null-safe access and fallback values | `order.customer?.name ?? 'Guest'` |
 | Zero-based indexing of one-dimensional arrays and `IList` values | `order.items[val - 4].price` |
 | Comparisons and Boolean logic | `val >= 1 && !(val >= 10)` |
@@ -51,6 +52,7 @@ string message = evaluator.EvaluateTemplate(
 - Literals include `true`, `false`, `null`, and single- or double-quoted strings. Strings support backslash escapes for quotes, backslashes, newline, carriage return, and tab.
 - Array literals can contain expressions and other arrays. `[]` creates an empty array.
 - C# property names are case-sensitive. Dictionary keys follow the dictionary's comparer. Unknown names raise `KeyNotFoundException`.
+- Dictionary brackets accept string keys, including keys with spaces, hyphens, or dots. A present key can return `null`. A missing key raises `KeyNotFoundException`.
 - `?.` returns `null` and skips the rest of the context path when its receiver is `null`. Use it at each hop that may have a null receiver, as in `order?.customer?.name`. A missing member on a non-null receiver still raises `KeyNotFoundException`.
 - `??` evaluates the right operand only when the left operand is `null`. Values such as `false`, `0`, and `''` are kept. `??` binds after the other binary operators and pipes, and chains from right to left.
 

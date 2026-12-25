@@ -107,6 +107,7 @@ public sealed class ExpressionEvaluator
     /// Null-safe member access (<c>?.</c>) returns null for the rest of a path if its receiver is null.
     /// Null coalescing (<c>??</c>) evaluates its right operand only when the left operand is null.
     /// Brackets index one-dimensional arrays and <see cref="IList"/> values using zero-based whole numbers.
+    /// For dictionaries, the bracket expression must evaluate to a string key.
     /// Pipes chain from left to right and bind more tightly than binary arithmetic and comparisons.
     /// A direct function call passes its input as the first argument.
     /// A pipe call may omit parentheses when it has no additional arguments.
@@ -241,13 +242,21 @@ public sealed class ExpressionEvaluator
 
     private static object? GetItem(object? target, object? index)
     {
+        if (target is IReadOnlyDictionary<string, object?> or IDictionary<string, object?> or IDictionary)
+        {
+            if (index is not string key)
+                throw new InvalidOperationException("A dictionary index must be a string key.");
+
+            return GetMember(target, key);
+        }
+
         int count = target switch
         {
             Array { Rank: 1 } array => array.Length,
             Array => throw new InvalidOperationException("Bracket access requires a one-dimensional array."),
             IList list => list.Count,
             null => throw new InvalidOperationException("Cannot index a null value."),
-            _ => throw new InvalidOperationException("Bracket access requires an array or list.")
+            _ => throw new InvalidOperationException("Bracket access requires an array, list, or dictionary.")
         };
 
         decimal position = ExpressionNumbers.RequireNumber(index);
