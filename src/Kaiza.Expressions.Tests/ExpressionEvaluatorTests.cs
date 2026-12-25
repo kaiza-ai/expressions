@@ -1,0 +1,88 @@
+using Xunit;
+
+namespace Kaiza.Expressions.Tests;
+
+public sealed class ExpressionEvaluatorTests
+{
+    private readonly ExpressionEvaluator _evaluator = new();
+    private readonly IReadOnlyDictionary<string, object?> _context = new Dictionary<string, object?>
+    {
+        ["val"] = 100,
+        ["rate"] = 2.5,
+        ["label"] = "ready",
+        ["empty"] = null
+    };
+
+    [Theory]
+    [InlineData("val + 100", 200)]
+    [InlineData("val + 2 * 3", 106)]
+    [InlineData("(val + 2) * 3", 306)]
+    [InlineData("20 / 5 / 2", 2)]
+    [InlineData("20 - 5 - 2", 13)]
+    [InlineData("-(+2 + 3) * 2", -10)]
+    [InlineData(" rate + .5 ", 3)]
+    public void EvaluatesArithmetic(string expression, int expected)
+    {
+        Assert.Equal((decimal)expected, Assert.IsType<decimal>(_evaluator.Evaluate(expression, _context)));
+    }
+
+    [Theory]
+    [InlineData("val >= 100", true)]
+    [InlineData("val > 100", false)]
+    [InlineData("val <= 100", true)]
+    [InlineData("val < 100", false)]
+    [InlineData("val + 1 > 100 == true", true)]
+    [InlineData("val == 100.0", true)]
+    [InlineData("val != 99", true)]
+    [InlineData("label == label", true)]
+    [InlineData("empty == null", true)]
+    [InlineData("true == false", false)]
+    public void EvaluatesComparisons(string expression, bool expected)
+    {
+        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context)));
+    }
+
+    [Fact]
+    public void ReturnsUnmodifiedContextValues()
+    {
+        Assert.Equal(100, Assert.IsType<int>(_evaluator.Evaluate("val", _context)));
+        Assert.Equal("ready", _evaluator.Evaluate("label", _context));
+        Assert.Null(_evaluator.Evaluate("empty", _context));
+    }
+
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("val +", 5)]
+    [InlineData("(val + 1", 8)]
+    [InlineData("val 100", 4)]
+    [InlineData("val @ 100", 4)]
+    [InlineData("val = 100", 4)]
+    public void ReportsSyntaxErrorPositions(string expression, int position)
+    {
+        FormatException error = Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, _context));
+        Assert.Contains($"position {position}.", error.Message);
+    }
+
+    [Fact]
+    public void ReportsMissingVariable()
+    {
+        KeyNotFoundException error = Assert.Throws<KeyNotFoundException>(
+            () => _evaluator.Evaluate("missing + 100", _context));
+        Assert.Contains("missing", error.Message);
+    }
+
+    [Theory]
+    [InlineData("label + 100")]
+    [InlineData("true < val")]
+    [InlineData("-empty")]
+    public void RejectsNonNumericOperands(string expression)
+    {
+        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context));
+    }
+
+    [Fact]
+    public void ReportsDivisionByZero()
+    {
+        Assert.Throws<DivideByZeroException>(() => _evaluator.Evaluate("val / 0", _context));
+    }
+}

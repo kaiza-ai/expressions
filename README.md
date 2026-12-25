@@ -1,1 +1,115 @@
-# expressions
+# Kaiza Expressions
+
+Kaiza Expressions is a standalone .NET 10 library for evaluating expressions and rendering text templates. Callers supply a context dictionary and can register their own functions on an evaluator instance.
+
+## Quick start
+
+Reference the [library project](src/Kaiza.Expressions/Kaiza.Expressions.csproj) from your .NET project.
+
+~~~csharp
+using System.Collections.Generic;
+using Kaiza.Expressions;
+
+var evaluator = new ExpressionEvaluator();
+var context = new Dictionary<string, object?>
+{
+    ["name"] = "Sam",
+    ["val"] = 4,
+    ["order"] = new
+    {
+        customer = new { status = "approved" },
+        items = new[] { new { name = "Notebook", price = 125m } }
+    }
+};
+
+object? result = evaluator.Evaluate("order.items[0].price > 100 && val < 10", context);
+// true
+
+string message = evaluator.EvaluateTemplate(
+    "Hello {{ name }}\n\nYou are number {{ val + 1 }} in the queue", context);
+// Hello Sam
+//
+// You are number 5 in the queue
+~~~
+
+## Expressions
+
+| Feature | Example |
+| --- | --- |
+| Context variables and arithmetic | `val + 100` |
+| Nested dictionary keys and public readable C# properties | `order.customer.status == 'approved'` |
+| Zero-based indexing of one-dimensional arrays and `IList` values | `order.items[val - 4].price` |
+| Comparisons and Boolean logic | `val >= 1 && !(val >= 10)` |
+| Direct function calls | `len(substr('abcdef', 1, 5))` |
+| Function pipelines | `'abcdef' \| substr(1, 5) \| len` |
+| Array literals and aggregates | `sum([1, 2, 3])` or `[1, 2, 3] \| average` |
+
+- Numeric literals and arithmetic results are decimals. Supported arithmetic operators are binary `+`, `-`, `*`, and `/`, plus unary `+` and `-`.
+- Comparisons use `==`, `!=`, `<`, `<=`, `>`, and `>=`. Ordered comparisons require numbers. String equality is case-sensitive.
+- Boolean operators require Boolean operands. `&&` and `||` short-circuit. Unary operators bind before pipes, pipes before binary arithmetic, and comparisons before `&&` and `||`. Use parentheses to group an expression.
+- Literals include `true`, `false`, `null`, and single- or double-quoted strings. Strings support backslash escapes for quotes, backslashes, newline, carriage return, and tab.
+- Array literals can contain expressions and other arrays. `[]` creates an empty array.
+- C# property names are case-sensitive. Dictionary keys follow the dictionary's comparer. Unknown names raise `KeyNotFoundException`.
+
+## Functions
+
+Direct calls pass the input as the first argument. A pipe supplies that input from the previous expression. For functions without additional arguments, `value | len` and `value | len()` are equivalent. Direct calls and pipes can be mixed.
+
+The signatures below show pipe form. For example, `value | round(2)` is equivalent to `round(value, 2)`.
+
+| Group | Functions | Behavior |
+| --- | --- | --- |
+| String | `len`, `substr(start, length)`, `trim`, `upper`, `lower`, `replace(old, new)`, `contains(value)` | Length and substring positions use UTF-16 code units. Substring positions are zero-based. Casing is invariant, and replacement and containment use case-sensitive ordinal matching. |
+| Math | `abs`, `round`, `round(places)`, `floor`, `ceil` | Results are decimals. `round` defaults to zero decimal places, accepts 0–28 places, and rounds midpoints to even. |
+| Date | `parseDate`, `parseDate(format)`, `formatDate(format)`, `addDays(days)` | Parsing and formatting use invariant culture. `parseDate` returns a `DateTimeOffset` and assumes UTC when the text has no offset. `formatDate` and `addDays` accept `DateOnly`, `DateTime`, or `DateTimeOffset`. `addDays` accepts signed whole days and preserves the input type. |
+| Collection | `count`, `first`, `last`, `sum`, `min`, `max`, `average` | Accept one-dimensional arrays and `IList` values. The numeric aggregates return decimals. On empty collections, `count` and `sum` return zero. The other functions raise `InvalidOperationException`. |
+
+### Custom functions
+
+`RegisterFunction` associates a case-sensitive name with a callback on one evaluator instance. The callback receives the input and the evaluated additional arguments in order. Function names must be valid expression identifiers. Duplicate registrations raise `ArgumentException`.
+
+~~~csharp
+evaluator.RegisterFunction("greet", (input, arguments) => $"{arguments[0]} {input}");
+
+evaluator.Evaluate("name | greet('Hello')", context); // "Hello Sam"
+evaluator.Evaluate("greet(name, 'Hello')", context);  // "Hello Sam"
+~~~
+
+## Templates
+
+`EvaluateTemplate` always returns a string. It evaluates `{{ expression }}` placeholders with the same context and functions as `Evaluate`. Surrounding text and whitespace are preserved. Results use invariant formatting, and `null` renders as empty text.
+
+~~~text
+{% if order.customer.status == 'approved' %}
+Approved for {{ name }}.
+{% elif val < 10 %}
+You are number {{ val + 1 }} in the queue.
+{% else %}
+Please wait.
+{% endif %}
+
+{% for item in order.items %}
+{{ loop.index }}. {{ item.name }}{% if loop.last %} (last){% endif %}
+{% else %}
+No items.
+{% endfor %}
+~~~
+
+- `if` and `elif` conditions must return Booleans. The first matching branch renders. Later conditions and skipped branches are never evaluated.
+- `for` accepts a non-string enumerable. The collection expression runs once, and an optional `else` renders in the enclosing scope when there are no items.
+- Loops and conditionals can nest. The item variable is scoped to the loop body. `loop.index` starts at one, and `loop.first` and `loop.last` identify the boundaries of the innermost loop. The name `loop` is reserved as a loop variable.
+
+## Build and test
+
+Run from the repository root with the .NET 10 SDK.
+
+~~~sh
+dotnet build src/Kaiza.Expressions.slnx
+dotnet test src/Kaiza.Expressions.slnx
+~~~
+
+The solution contains the [expression library](src/Kaiza.Expressions/) and its [xUnit tests](src/Kaiza.Expressions.Tests/).
+
+## License
+
+[Apache License 2.0](LICENSE)

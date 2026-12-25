@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Kaiza.Expressions/Kaiza.Expressions.csproj" />
+  <Project Path="Kaiza.Expressions.Tests/Kaiza.Expressions.Tests.csproj" />
+</Solution>

@@ -1,0 +1,62 @@
+using System.Globalization;
+using Xunit;
+
+namespace Kaiza.Expressions.Tests;
+
+public sealed class MathFunctionTests
+{
+    private readonly ExpressionEvaluator _evaluator = new();
+    private readonly IReadOnlyDictionary<string, object?> _context = new Dictionary<string, object?>
+    {
+        ["val"] = -12.346m,
+        ["places"] = 1,
+        ["count"] = -7,
+        ["rate"] = 3.4
+    };
+
+    [Theory]
+    [InlineData("val | abs", "12.346")]
+    [InlineData("count | abs()", "7")]
+    [InlineData("rate | abs", "3.4")]
+    [InlineData("0 | abs", "0")]
+    [InlineData("val | round(2)", "-12.35")]
+    [InlineData("val | round(places + 1)", "-12.35")]
+    [InlineData("val | round", "-12")]
+    [InlineData("val | round()", "-12")]
+    [InlineData("val | round(0)", "-12")]
+    [InlineData("2.5 | round", "2")]
+    [InlineData("3.5 | round", "4")]
+    [InlineData("-3.5 | round", "-4")]
+    [InlineData("1.225 | round(2)", "1.22")]
+    [InlineData("0.1234567890123456789012345678 | round(28)", "0.1234567890123456789012345678")]
+    [InlineData("12.346 | floor", "12")]
+    [InlineData("val | floor()", "-13")]
+    [InlineData("12.346 | ceil()", "13")]
+    [InlineData("val | ceil", "-12")]
+    [InlineData("count | floor | ceil", "-7")]
+    [InlineData("val | abs | round(2) | ceil", "13")]
+    public void EvaluatesMathFunctionsInPipelines(string expression, string expected)
+    {
+        decimal result = Assert.IsType<decimal>(_evaluator.Evaluate(expression, _context));
+
+        Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), result);
+    }
+
+    [Theory]
+    [InlineData("null | abs")]
+    [InlineData("count | abs(1)")]
+    [InlineData("'42' | round(2)")]
+    [InlineData("val | round('2')")]
+    [InlineData("val | round(-1)")]
+    [InlineData("val | round(29)")]
+    [InlineData("val | round(1.5)")]
+    [InlineData("val | round(1, 2)")]
+    [InlineData("true | floor")]
+    [InlineData("val | floor(1)")]
+    [InlineData("'text' | ceil")]
+    [InlineData("val | ceil(1)")]
+    public void RejectsInvalidMathInputsAndArguments(string expression)
+    {
+        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context));
+    }
+}
