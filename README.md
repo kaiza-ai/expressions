@@ -127,6 +127,10 @@ No items.
 - `for` accepts a non-string enumerable. The collection expression runs once, and an optional `else` renders in the enclosing scope when there are no items.
 - Loops and conditionals can nest. The item variable is scoped to the loop body. `loop.index` starts at one, and `loop.first` and `loop.last` identify the boundaries of the innermost loop. The name `loop` is reserved as a loop variable.
 
+### Comments
+
+`{# ... #}` adds a comment. Comment content can span lines and is ignored during validation and rendering. The first `#}` closes the comment. Surrounding whitespace is preserved.
+
 ## Validate before running
 
 Use `ValidateExpression(source)` and `ValidateTemplate(source)` to check syntax without supplying a context or running functions. Both return a list of diagnostics. An empty list means the source passed validation.

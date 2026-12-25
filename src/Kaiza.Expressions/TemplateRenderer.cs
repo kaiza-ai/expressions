@@ -193,17 +193,20 @@ internal static class TemplateRenderer
                 if (opening > _position)
                     nodes.Add(new Text(template[_position..opening]));
 
-                bool isPlaceholder = template[opening + 1] == '{';
+                char tag = template[opening + 1];
                 int start = opening + 2;
-                int end = FindTagEnd(template, start, isPlaceholder ? '}' : '%', cancellationToken);
+                int end = FindTagEnd(template, start, tag == '{' ? '}' : tag, cancellationToken);
                 if (end < 0)
                 {
-                    string kind = isPlaceholder ? "placeholder" : "tag";
+                    string kind = tag switch { '{' => "placeholder", '#' => "comment", _ => "tag" };
                     throw new SourceSyntaxException($"Unclosed template {kind}", opening, 2);
                 }
 
                 _position = end + 2;
-                if (isPlaceholder)
+                if (tag == '#')
+                    continue;
+
+                if (tag == '{')
                 {
                     string expression = template[start..end];
                     validateExpression?.Invoke(expression, start);
@@ -310,7 +313,7 @@ internal static class TemplateRenderer
         for (int index = start; index < template.Length - 1; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (template[index] == '{' && template[index + 1] is '{' or '%')
+            if (template[index] == '{' && template[index + 1] is '{' or '%' or '#')
                 return index;
         }
 
@@ -331,7 +334,7 @@ internal static class TemplateRenderer
                 else if (character == quote)
                     quote = '\0';
             }
-            else if (character is '\'' or '"')
+            else if (closingPrefix != '#' && character is ('\'' or '"'))
             {
                 quote = character;
             }

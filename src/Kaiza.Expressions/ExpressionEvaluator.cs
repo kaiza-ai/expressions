@@ -160,6 +160,7 @@ public sealed class ExpressionEvaluator
     /// A loop's optional <c>{% else %}</c> branch renders when the collection is empty, in the enclosing scope.
     /// Inside a loop, <c>loop.index</c> starts at one, and <c>loop.first</c> and <c>loop.last</c>
     /// identify the first and last iterations of the innermost loop. The name <c>loop</c> is reserved as a loop variable.
+    /// Comments use <c>{# ... #}</c> and preserve surrounding whitespace.
     /// Values are formatted using invariant culture. A null result renders as empty text.
     /// </remarks>
     /// <exception cref="FormatException">A placeholder, block, or evaluated expression has invalid syntax.</exception>
