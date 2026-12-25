@@ -86,11 +86,12 @@ public sealed class NullHandlingTests
     [Fact]
     public void SupportsNullHandlingInTemplateExpressions()
     {
+        var templates = new TemplateEngine(_evaluator);
         const string template =
             "{% if empty?.active ?? false %}Active{% else %}Hello {{ empty?.name ?? 'Guest' }}{% endif %}";
 
-        Assert.Empty(_evaluator.ValidateTemplate(template, Cancellation));
-        Assert.Equal("Hello Guest", _evaluator.EvaluateTemplate(template, _context, Cancellation));
+        Assert.Empty(templates.Validate(template, Cancellation));
+        Assert.Equal("Hello Guest", templates.Evaluate(template, _context, Cancellation));
     }
 
     [Theory]

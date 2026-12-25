@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using Kaiza.Expressions;
 
 var evaluator = new ExpressionEvaluator();
+var templates = new TemplateEngine(evaluator);
 var context = new Dictionary<string, object?>
 {
     ["name"] = "Sam",
@@ -25,7 +26,7 @@ var context = new Dictionary<string, object?>
 object? result = evaluator.Evaluate("order.items[0].price > 100 && val < 10", context);
 // true
 
-string message = evaluator.EvaluateTemplate(
+string message = templates.Evaluate(
     "Hello {{ name }}\n\nYou are number {{ val + 1 }} in the queue", context);
 // Hello Sam
 //
@@ -68,7 +69,7 @@ All six comparison operators support `DateOnly`, `DateTime`, and `DateTimeOffset
 
 ### Context access
 
-The caller chooses which values to expose through the context passed to `Evaluate` or `EvaluateTemplate`. Expressions can read the keys of supplied dictionaries and the public readable instance properties of supplied objects, including those reached through nested values. To expose only selected properties of an object, pass a dictionary or a separate object containing just those values.
+The caller chooses which values to expose through the context passed to `ExpressionEvaluator.Evaluate` or `TemplateEngine.Evaluate`. Expressions can read the keys of supplied dictionaries and the public readable instance properties of supplied objects, including those reached through nested values. To expose only selected properties of an object, pass a dictionary or a separate object containing just those values.
 
 ## Functions
 
@@ -105,7 +106,9 @@ evaluator.Evaluate("greet(name, 'Hello')", context);  // "Hello Sam"
 
 ## Templates
 
-`EvaluateTemplate` always returns a string. It evaluates `{{ expression }}` placeholders with the same context and functions as `Evaluate`. Surrounding text and whitespace are preserved. Results use invariant formatting, and `null` renders as empty text.
+`TemplateEngine` provides the template APIs `Validate`, `Parse`, and `Evaluate` in the same assembly as `ExpressionEvaluator`. Construct it with an evaluator to use that instance's registered functions and resource limits. Each render shares one evaluation budget across template nodes, loops, and embedded expressions.
+
+`TemplateEngine.Evaluate` returns a string. It evaluates `{{ expression }}` placeholders with the supplied context. Surrounding text and whitespace are preserved. Results use invariant formatting, and `null` renders as empty text.
 
 ~~~text
 {% if order.customer.status == 'approved' %}
@@ -133,10 +136,10 @@ No items.
 
 ## Validate before running
 
-Use `ValidateExpression(source)` and `ValidateTemplate(source)` to check syntax without supplying a context or running functions. Both return a list of diagnostics. An empty list means the source passed validation.
+Use `ExpressionEvaluator.ValidateExpression(source)` and `TemplateEngine.Validate(source)` to check syntax without supplying a context or running functions. Both return a list of diagnostics. An empty list means the source passed validation.
 
 ~~~csharp
-foreach (var diagnostic in evaluator.ValidateTemplate("Hello {{ name + }}"))
+foreach (var diagnostic in templates.Validate("Hello {{ name + }}"))
 {
     System.Console.WriteLine($"{diagnostic.Line}:{diagnostic.Column} {diagnostic.Message}");
 }
@@ -148,19 +151,19 @@ Template validation checks expressions in every branch and reports errors in ind
 
 ## Parse once, evaluate repeatedly
 
-Use `ParseExpression` or `ParseTemplate` to prepare reusable syntax, then pass the result and a context to `EvaluateParsedExpression` or `EvaluateParsedTemplate`.
+Use `ParseExpression` on the evaluator or `Parse` on the template engine to prepare reusable syntax. Pass the result and a context to `ExpressionEvaluator.EvaluateParsedExpression` or `TemplateEngine.Evaluate`.
 
 ~~~csharp
 ParsedExpression nextNumber = evaluator.ParseExpression("val + 1");
-ParsedTemplate greeting = evaluator.ParseTemplate("Hello {{ name }}");
+ParsedTemplate greeting = templates.Parse("Hello {{ name }}");
 
 evaluator.EvaluateParsedExpression(nextNumber, context); // 5m
 evaluator.EvaluateParsedExpression(nextNumber, new Dictionary<string, object?> { ["val"] = 9 }); // 10m
-evaluator.EvaluateParsedTemplate(greeting, context); // "Hello Sam"
-evaluator.EvaluateParsedTemplate(greeting, new Dictionary<string, object?> { ["name"] = "Lee" }); // "Hello Lee"
+templates.Evaluate(greeting, context); // "Hello Sam"
+templates.Evaluate(greeting, new Dictionary<string, object?> { ["name"] = "Lee" }); // "Hello Lee"
 ~~~
 
-Parsing captures syntax only. The evaluator used for each run supplies the function registry and limits, and each run gets a fresh budget and template scope. Parsing and evaluation both accept optional cancellation tokens. A parsed template checks syntax in every embedded expression up front, including branches a particular render may skip. Use `ValidateTemplate` or `ValidateExpression` when you want structured diagnostics.
+Parsing captures syntax only. The evaluator used for each run supplies the function registry and limits, and each run gets a fresh budget and template scope. Parsing and evaluation both accept optional cancellation tokens. A parsed template checks syntax in every embedded expression up front, including branches a particular render may skip. Use `TemplateEngine.Validate` or `ExpressionEvaluator.ValidateExpression` when you want structured diagnostics.
 
 ## Evaluation limits and cancellation
 
@@ -185,7 +188,8 @@ var limited = new ExpressionEvaluator(new EvaluationLimits
     MaxTemplateOutputLength = 32_768
 });
 
-string output = limited.EvaluateTemplate("Hello {{ name }}", context, cancellation.Token);
+var limitedTemplates = new TemplateEngine(limited);
+string output = limitedTemplates.Evaluate("Hello {{ name }}", context, cancellation.Token);
 object? value = limited.Evaluate("val + 1", context, cancellation.Token);
 ~~~
 

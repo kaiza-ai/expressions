@@ -12,14 +12,15 @@ public sealed class EvaluationLimitsTests
     public void AppliesTheInputLimitBeforeParsing(bool template)
     {
         var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxInputLength = 5 });
+        var templates = new TemplateEngine(evaluator);
 
         if (template)
-            Assert.Equal("1", evaluator.EvaluateTemplate("{{1}}", EmptyContext, TestContext.Current.CancellationToken));
+            Assert.Equal("1", templates.Evaluate("{{1}}", EmptyContext, TestContext.Current.CancellationToken));
         else
             Assert.Equal(1m, evaluator.Evaluate("    1", EmptyContext, TestContext.Current.CancellationToken));
 
         AssertLimit(() => template
-                ? evaluator.EvaluateTemplate("{{1}} ", EmptyContext, TestContext.Current.CancellationToken)
+                ? templates.Evaluate("{{1}} ", EmptyContext, TestContext.Current.CancellationToken)
                 : evaluator.Evaluate("    1 ", EmptyContext, TestContext.Current.CancellationToken),
             nameof(EvaluationLimits.MaxInputLength), 5);
     }
@@ -27,10 +28,10 @@ public sealed class EvaluationLimitsTests
     [Fact]
     public void AppliesFiniteLimitsByDefault()
     {
-        var evaluator = new ExpressionEvaluator();
+        var templates = new TemplateEngine(new ExpressionEvaluator());
         int maximum = new EvaluationLimits().MaxInputLength;
 
-        AssertLimit(() => evaluator.EvaluateTemplate(new string(' ', maximum + 1), EmptyContext, TestContext.Current.CancellationToken),
+        AssertLimit(() => templates.Evaluate(new string(' ', maximum + 1), EmptyContext, TestContext.Current.CancellationToken),
             nameof(EvaluationLimits.MaxInputLength), maximum);
     }
 
@@ -48,12 +49,12 @@ public sealed class EvaluationLimitsTests
     [Fact]
     public void SharesStepsAcrossAllTemplateExpressionsAndResetsBetweenCalls()
     {
-        var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 4 });
+        var templates = new TemplateEngine(new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 4 }));
 
-        Assert.Equal("12", evaluator.EvaluateTemplate("{{1}}{{2}}", EmptyContext, TestContext.Current.CancellationToken));
-        AssertLimit(() => evaluator.EvaluateTemplate("{{1}}{{2}}{{3}}", EmptyContext, TestContext.Current.CancellationToken),
+        Assert.Equal("12", templates.Evaluate("{{1}}{{2}}", EmptyContext, TestContext.Current.CancellationToken));
+        AssertLimit(() => templates.Evaluate("{{1}}{{2}}{{3}}", EmptyContext, TestContext.Current.CancellationToken),
             nameof(EvaluationLimits.MaxEvaluationSteps), 4);
-        Assert.Equal("12", evaluator.EvaluateTemplate("{{1}}{{2}}", EmptyContext, TestContext.Current.CancellationToken));
+        Assert.Equal("12", templates.Evaluate("{{1}}{{2}}", EmptyContext, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -80,14 +81,14 @@ public sealed class EvaluationLimitsTests
     [Fact]
     public void CountsLoopIterationsAcrossNestedAndSequentialLoops()
     {
-        var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxLoopIterations = 3 });
+        var templates = new TemplateEngine(new ExpressionEvaluator(new EvaluationLimits { MaxLoopIterations = 3 }));
 
-        Assert.Equal("12", evaluator.EvaluateTemplate(
+        Assert.Equal("12", templates.Evaluate(
             "{% for a in [0] %}{% for b in [1, 2] %}{{b}}{% endfor %}{% endfor %}", EmptyContext, TestContext.Current.CancellationToken));
-        AssertLimit(() => evaluator.EvaluateTemplate(
+        AssertLimit(() => templates.Evaluate(
                 "{% for a in [1, 2] %}{% for b in [0] %}{% endfor %}{% endfor %}", EmptyContext, TestContext.Current.CancellationToken),
             nameof(EvaluationLimits.MaxLoopIterations), 3);
-        AssertLimit(() => evaluator.EvaluateTemplate(
+        AssertLimit(() => templates.Evaluate(
                 "{% for a in [1, 2] %}{% endfor %}{% for b in [3, 4] %}{% endfor %}", EmptyContext, TestContext.Current.CancellationToken),
             nameof(EvaluationLimits.MaxLoopIterations), 3);
     }
@@ -95,35 +96,35 @@ public sealed class EvaluationLimitsTests
     [Fact]
     public void AllowsAnEmptyLoopWhenTheIterationLimitIsZero()
     {
-        var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxLoopIterations = 0 });
+        var templates = new TemplateEngine(new ExpressionEvaluator(new EvaluationLimits { MaxLoopIterations = 0 }));
 
-        Assert.Equal("empty", evaluator.EvaluateTemplate(
+        Assert.Equal("empty", templates.Evaluate(
             "{% for a in [] %}{{missing}}{% else %}empty{% endfor %}", EmptyContext, TestContext.Current.CancellationToken));
-        AssertLimit(() => evaluator.EvaluateTemplate("{% for a in [1] %}{{missing}}{% endfor %}", EmptyContext, TestContext.Current.CancellationToken),
+        AssertLimit(() => templates.Evaluate("{% for a in [1] %}{{missing}}{% endfor %}", EmptyContext, TestContext.Current.CancellationToken),
             nameof(EvaluationLimits.MaxLoopIterations), 0);
     }
 
     [Fact]
     public void CountsLiteralTextAndSubstitutionsTowardTheSameOutputLimit()
     {
-        var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxTemplateOutputLength = 4 });
+        var templates = new TemplateEngine(new ExpressionEvaluator(new EvaluationLimits { MaxTemplateOutputLength = 4 }));
 
-        Assert.Equal("A😀B", evaluator.EvaluateTemplate("A{{'😀'}}B", EmptyContext, TestContext.Current.CancellationToken));
-        AssertLimit(() => evaluator.EvaluateTemplate("A{{'😀'}}BC", EmptyContext, TestContext.Current.CancellationToken),
+        Assert.Equal("A😀B", templates.Evaluate("A{{'😀'}}B", EmptyContext, TestContext.Current.CancellationToken));
+        AssertLimit(() => templates.Evaluate("A{{'😀'}}BC", EmptyContext, TestContext.Current.CancellationToken),
             nameof(EvaluationLimits.MaxTemplateOutputLength), 4);
-        AssertLimit(() => evaluator.EvaluateTemplate("ABCDE", EmptyContext, TestContext.Current.CancellationToken),
+        AssertLimit(() => templates.Evaluate("ABCDE", EmptyContext, TestContext.Current.CancellationToken),
             nameof(EvaluationLimits.MaxTemplateOutputLength), 4);
-        AssertLimit(() => evaluator.EvaluateTemplate("{% for n in [1, 2, 3] %}{{'ab'}}{% endfor %}", EmptyContext, TestContext.Current.CancellationToken),
+        AssertLimit(() => templates.Evaluate("{% for n in [1, 2, 3] %}{{'ab'}}{% endfor %}", EmptyContext, TestContext.Current.CancellationToken),
             nameof(EvaluationLimits.MaxTemplateOutputLength), 4);
     }
 
     [Fact]
     public void AllowsEmptyOutputWhenTheOutputLimitIsZero()
     {
-        var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxTemplateOutputLength = 0 });
+        var templates = new TemplateEngine(new ExpressionEvaluator(new EvaluationLimits { MaxTemplateOutputLength = 0 }));
 
-        Assert.Equal("", evaluator.EvaluateTemplate("{{null}}", EmptyContext, TestContext.Current.CancellationToken));
-        AssertLimit(() => evaluator.EvaluateTemplate("{{1}}", EmptyContext, TestContext.Current.CancellationToken),
+        Assert.Equal("", templates.Evaluate("{{null}}", EmptyContext, TestContext.Current.CancellationToken));
+        AssertLimit(() => templates.Evaluate("{{1}}", EmptyContext, TestContext.Current.CancellationToken),
             nameof(EvaluationLimits.MaxTemplateOutputLength), 0);
     }
 
@@ -142,11 +143,12 @@ public sealed class EvaluationLimitsTests
     public void HonorsCancellationBeforeParsing(bool template)
     {
         var evaluator = new ExpressionEvaluator();
+        var templates = new TemplateEngine(evaluator);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
         var error = Assert.Throws<OperationCanceledException>(() => template
-            ? evaluator.EvaluateTemplate("{%", EmptyContext, cancellation.Token)
+            ? templates.Evaluate("{%", EmptyContext, cancellation.Token)
             : evaluator.Evaluate("(", EmptyContext, cancellation.Token));
 
         Assert.Equal(cancellation.Token, error.CancellationToken);
@@ -158,6 +160,7 @@ public sealed class EvaluationLimitsTests
     public void ObservesCancellationAfterACustomFunctionReturns(bool template)
     {
         var evaluator = new ExpressionEvaluator();
+        var templates = new TemplateEngine(evaluator);
         using var cancellation = new CancellationTokenSource();
         evaluator.RegisterFunction("cancel", (value, _) =>
         {
@@ -166,7 +169,7 @@ public sealed class EvaluationLimitsTests
         });
 
         var error = Assert.Throws<OperationCanceledException>(() => template
-            ? evaluator.EvaluateTemplate("{{cancel(1)}}", EmptyContext, cancellation.Token)
+            ? templates.Evaluate("{{cancel(1)}}", EmptyContext, cancellation.Token)
             : evaluator.Evaluate("cancel(1)", EmptyContext, cancellation.Token));
 
         Assert.Equal(cancellation.Token, error.CancellationToken);
@@ -175,7 +178,7 @@ public sealed class EvaluationLimitsTests
     [Fact]
     public void DisposesAnEnumeratorWhenCancellationOccursDuringIteration()
     {
-        var evaluator = new ExpressionEvaluator();
+        var templates = new TemplateEngine(new ExpressionEvaluator());
         using var cancellation = new CancellationTokenSource();
         bool disposed = false;
 
@@ -194,7 +197,7 @@ public sealed class EvaluationLimitsTests
         }
 
         var context = new Dictionary<string, object?> { ["items"] = Items() };
-        var error = Assert.Throws<OperationCanceledException>(() => evaluator.EvaluateTemplate(
+        var error = Assert.Throws<OperationCanceledException>(() => templates.Evaluate(
             "{% for item in items %}{{item}}{% endfor %}", context, cancellation.Token));
 
         Assert.Equal(cancellation.Token, error.CancellationToken);

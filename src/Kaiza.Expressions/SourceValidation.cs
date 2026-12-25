@@ -3,7 +3,8 @@ namespace Kaiza.Expressions;
 internal static class SourceValidation
 {
     internal static IReadOnlyList<ValidationDiagnostic> Validate(
-        string source, int maxInputLength, bool isTemplate, CancellationToken cancellationToken)
+        string source, int maxInputLength, CancellationToken cancellationToken,
+        Action<Action<string, int>>? inspectEmbeddedExpressions = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var errors = new List<(string Message, SourceSpan Span)>();
@@ -12,7 +13,7 @@ internal static class SourceValidation
         {
             try
             {
-                new ExpressionParser(expression, cancellationToken).Parse();
+                ExpressionEvaluator.ParseSyntax(expression, cancellationToken);
             }
             catch (SourceSyntaxException error)
             {
@@ -25,11 +26,11 @@ internal static class SourceValidation
             errors.Add(($"Source exceeds MaxInputLength ({maxInputLength})",
                 new SourceSpan(maxInputLength, source.Length - maxInputLength)));
         }
-        else if (isTemplate)
+        else if (inspectEmbeddedExpressions is not null)
         {
             try
             {
-                TemplateRenderer.ValidateSyntax(source, cancellationToken, ValidateExpression);
+                inspectEmbeddedExpressions(ValidateExpression);
             }
             catch (SourceSyntaxException error)
             {

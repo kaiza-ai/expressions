@@ -62,8 +62,9 @@ public sealed class DateComparisonTests
     [Fact]
     public void ComparesDatesInTemplateConditions()
     {
+        var templates = new TemplateEngine(_evaluator);
         const string template = "{% if order.dueDate < cutoff && offset == timestamp %}Due soon{% else %}Later{% endif %}";
 
-        Assert.Equal("Due soon", _evaluator.EvaluateTemplate(template, _context, TestContext.Current.CancellationToken));
+        Assert.Equal("Due soon", templates.Evaluate(template, _context, TestContext.Current.CancellationToken));
     }
 }

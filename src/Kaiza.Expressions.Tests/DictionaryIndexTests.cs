@@ -52,9 +52,10 @@ public sealed class DictionaryIndexTests
     [Fact]
     public void PreservesDictionaryValuesAndSupportsTemplateExpressions()
     {
+        var templates = new TemplateEngine(_evaluator);
         Assert.Equal(200, Assert.IsType<int>(_evaluator.Evaluate("headers['response.code']", _context, Cancellation)));
         Assert.Null(_evaluator.Evaluate("headers['optional']", _context, Cancellation));
-        Assert.Equal("application/json / fallback", _evaluator.EvaluateTemplate(
+        Assert.Equal("application/json / fallback", templates.Evaluate(
             "{{ headers[key] }} / {{ headers['optional'] ?? 'fallback' }}", _context, Cancellation));
     }
 

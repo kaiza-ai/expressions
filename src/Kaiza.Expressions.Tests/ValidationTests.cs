@@ -5,7 +5,13 @@ namespace Kaiza.Expressions.Tests;
 public sealed class ValidationTests
 {
     private readonly ExpressionEvaluator _evaluator = new();
+    private readonly TemplateEngine _templates;
     private static CancellationToken TestCancellation => TestContext.Current.CancellationToken;
+
+    public ValidationTests()
+    {
+        _templates = new TemplateEngine(_evaluator);
+    }
 
     [Theory]
     [InlineData("1 +\n )", 5, 1, 2, 2)]
@@ -30,7 +36,7 @@ public sealed class ValidationTests
     {
         const string template = "Hello\r\n  {{ 1 + @ }}\r\n{% if false %}{{ 2 + ) }}{% endif %}";
 
-        Assert.Collection(_evaluator.ValidateTemplate(template, TestCancellation),
+        Assert.Collection(_templates.Validate(template, TestCancellation),
             diagnostic =>
             {
                 Assert.Equal(new SourceSpan(template.IndexOf('@'), 1), diagnostic.Span);
@@ -48,7 +54,7 @@ public sealed class ValidationTests
     {
         const string template = "{%  if\n   @   %}{% elif 1 + ) %}{% endif %}\n{% for item \t in   [#] %}{% endfor %}";
 
-        Assert.Collection(_evaluator.ValidateTemplate(template, TestCancellation),
+        Assert.Collection(_templates.Validate(template, TestCancellation),
             diagnostic =>
             {
                 Assert.Equal(new SourceSpan(template.IndexOf('@'), 1), diagnostic.Span);
@@ -73,7 +79,7 @@ public sealed class ValidationTests
         int placeholderEnd = template.IndexOf("}}", StringComparison.Ordinal);
         int conditionEnd = template.LastIndexOf('+') + 1;
 
-        Assert.Collection(_evaluator.ValidateTemplate(template, TestCancellation),
+        Assert.Collection(_templates.Validate(template, TestCancellation),
             diagnostic => Assert.Equal(new SourceSpan(placeholderEnd, 0), diagnostic.Span),
             diagnostic => Assert.Equal(new SourceSpan(conditionEnd, 0), diagnostic.Span));
     }
@@ -85,7 +91,7 @@ public sealed class ValidationTests
     [InlineData("Hello\n  {% for item of values %}{% endfor %}", "{% for item of values %}", "Expected a for variable")]
     public void ReturnsTemplateStructureDiagnosticLocations(string template, string highlighted, string message)
     {
-        ValidationDiagnostic diagnostic = Assert.Single(_evaluator.ValidateTemplate(template, TestCancellation));
+        ValidationDiagnostic diagnostic = Assert.Single(_templates.Validate(template, TestCancellation));
 
         Assert.Equal(new SourceSpan(8, highlighted.Length), diagnostic.Span);
         Assert.Equal((2, 3), (diagnostic.Line, diagnostic.Column));
@@ -98,7 +104,7 @@ public sealed class ValidationTests
     {
         const string template = "{% if false %}{{ @ }}";
 
-        Assert.Collection(_evaluator.ValidateTemplate(template, TestCancellation),
+        Assert.Collection(_templates.Validate(template, TestCancellation),
             diagnostic => Assert.Equal(new SourceSpan(0, "{% if false %}".Length), diagnostic.Span),
             diagnostic => Assert.Equal(new SourceSpan(template.IndexOf('@'), 1), diagnostic.Span));
     }
@@ -112,18 +118,19 @@ public sealed class ValidationTests
             "{% else %}{{ sideEffect(missing) }}{% endif %}";
 
         Assert.Empty(_evaluator.ValidateExpression("missing | sideEffect", TestCancellation));
-        Assert.Empty(_evaluator.ValidateTemplate(template, TestCancellation));
-        Assert.Empty(_evaluator.ValidateTemplate("", TestCancellation));
+        Assert.Empty(_templates.Validate(template, TestCancellation));
+        Assert.Empty(_templates.Validate("", TestCancellation));
     }
 
     [Fact]
     public void ReturnsADiagnosticForExceedingTheInputLimit()
     {
         var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxInputLength = 3, MaxEvaluationSteps = 0 });
+        var templates = new TemplateEngine(evaluator);
 
         Assert.Empty(evaluator.ValidateExpression("123", TestCancellation));
-        Assert.Empty(evaluator.ValidateTemplate("abc", TestCancellation));
-        ValidationDiagnostic diagnostic = Assert.Single(evaluator.ValidateTemplate("a\nbc", TestCancellation));
+        Assert.Empty(templates.Validate("abc", TestCancellation));
+        ValidationDiagnostic diagnostic = Assert.Single(templates.Validate("a\nbc", TestCancellation));
         Assert.Equal(new SourceSpan(3, 1), diagnostic.Span);
         Assert.Equal((2, 2), (diagnostic.Line, diagnostic.Column));
         Assert.Contains(nameof(EvaluationLimits.MaxInputLength), diagnostic.Message);
@@ -136,6 +143,6 @@ public sealed class ValidationTests
         source.Cancel();
 
         Assert.Throws<OperationCanceledException>(() => _evaluator.ValidateExpression("1", source.Token));
-        Assert.Throws<OperationCanceledException>(() => _evaluator.ValidateTemplate("{{1}}", source.Token));
+        Assert.Throws<OperationCanceledException>(() => _templates.Validate("{{1}}", source.Token));
     }
 }

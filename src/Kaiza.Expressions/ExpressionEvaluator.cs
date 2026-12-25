@@ -84,16 +84,7 @@ public sealed class ExpressionEvaluator
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(expression);
-        return SourceValidation.Validate(expression, _limits.MaxInputLength, isTemplate: false, cancellationToken);
-    }
-
-    /// <summary>Checks template structure and embedded expressions without rendering or evaluating them.</summary>
-    /// <returns>An empty list when the template passes validation.</returns>
-    public IReadOnlyList<ValidationDiagnostic> ValidateTemplate(string template,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(template);
-        return SourceValidation.Validate(template, _limits.MaxInputLength, isTemplate: true, cancellationToken);
+        return SourceValidation.Validate(expression, MaxInputLength, cancellationToken);
     }
 
     /// <summary>Parses expression syntax for repeated evaluation without resolving names or invoking functions.</summary>
@@ -102,29 +93,10 @@ public sealed class ExpressionEvaluator
     {
         ArgumentNullException.ThrowIfNull(expression);
 
-        var budget = new EvaluationBudget(_limits, cancellationToken);
-        budget.CheckInput(expression.Length);
+        CreateBudget(expression.Length, cancellationToken);
         ExpressionNode root = ParseExpressionSyntax(expression, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return new ParsedExpression(root, expression.Length);
-    }
-
-    /// <summary>Parses a template and all embedded expressions for repeated rendering.</summary>
-    /// <exception cref="FormatException">A block, placeholder, or embedded expression has invalid syntax.</exception>
-    public ParsedTemplate ParseTemplate(string template, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(template);
-
-        var budget = new EvaluationBudget(_limits, cancellationToken);
-        budget.CheckInput(template.Length);
-        try
-        {
-            return TemplateRenderer.Parse(template, cancellationToken);
-        }
-        catch (SourceSyntaxException error)
-        {
-            throw new FormatException(error.Message, error);
-        }
     }
 
     /// <summary>Evaluates parsed syntax using this evaluator's functions and limits.</summary>
@@ -134,22 +106,8 @@ public sealed class ExpressionEvaluator
         ArgumentNullException.ThrowIfNull(expression);
         ArgumentNullException.ThrowIfNull(context);
 
-        var budget = new EvaluationBudget(_limits, cancellationToken);
-        budget.CheckInput(expression.SourceLength);
+        EvaluationBudget budget = CreateBudget(expression.SourceLength, cancellationToken);
         return EvaluateExpressionRoot(expression.Root, context, budget);
-    }
-
-    /// <summary>Renders a parsed template using this evaluator's functions and limits.</summary>
-    public string EvaluateParsedTemplate(ParsedTemplate template, IReadOnlyDictionary<string, object?> context,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(template);
-        ArgumentNullException.ThrowIfNull(context);
-
-        var budget = new EvaluationBudget(_limits, cancellationToken);
-        budget.CheckInput(template.SourceLength);
-        return TemplateRenderer.Render(template, (node, resolve) => EvaluateNode(node, resolve, budget),
-            name => GetVariable(name, context), budget);
     }
 
     /// <summary>
@@ -189,8 +147,7 @@ public sealed class ExpressionEvaluator
         ArgumentNullException.ThrowIfNull(expression);
         ArgumentNullException.ThrowIfNull(context);
 
-        var budget = new EvaluationBudget(_limits, cancellationToken);
-        budget.CheckInput(expression.Length);
+        EvaluationBudget budget = CreateBudget(expression.Length, cancellationToken);
         return EvaluateExpressionRoot(ParseExpressionSyntax(expression, cancellationToken), context, budget);
     }
 
@@ -198,7 +155,7 @@ public sealed class ExpressionEvaluator
     {
         try
         {
-            return new ExpressionParser(expression, cancellationToken).Parse();
+            return ParseSyntax(expression, cancellationToken);
         }
         catch (SourceSyntaxException error)
         {
@@ -214,53 +171,24 @@ public sealed class ExpressionEvaluator
         return result;
     }
 
-    /// <summary>
-    /// Renders <c>{{ expression }}</c> placeholders, conditional blocks, and collection loops.
-    /// </summary>
-    /// <remarks>
-    /// Conditions must return Boolean values. Conditional blocks may nest and include zero or more
-    /// <c>{% elif condition %}</c> branches followed by an optional <c>{% else %}</c>.
-    /// <c>{% for item in items %}</c> iterates over a non-string enumerable and scopes the item to the loop body.
-    /// A loop's optional <c>{% else %}</c> branch renders when the collection is empty, in the enclosing scope.
-    /// Inside a loop, <c>loop.index</c> starts at one, and <c>loop.first</c> and <c>loop.last</c>
-    /// identify the first and last iterations of the innermost loop. The name <c>loop</c> is reserved as a loop variable.
-    /// Comments use <c>{# ... #}</c> and preserve surrounding whitespace.
-    /// Values are formatted using invariant culture. A null result renders as empty text.
-    /// </remarks>
-    /// <exception cref="FormatException">A placeholder, block, or evaluated expression has invalid syntax.</exception>
-    /// <exception cref="InvalidOperationException">A condition does not return a Boolean.</exception>
-    /// <exception cref="EvaluationLimitExceededException">Rendering exceeded a configured limit.</exception>
-    public string EvaluateTemplate(string template, IReadOnlyDictionary<string, object?> context) =>
-        EvaluateTemplate(template, context, CancellationToken.None);
+    internal int MaxInputLength => _limits.MaxInputLength;
 
-    /// <summary>Renders a template with cooperative cancellation.</summary>
-    /// <exception cref="EvaluationLimitExceededException">Rendering exceeded a configured limit.</exception>
-    /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
-    public string EvaluateTemplate(string template, IReadOnlyDictionary<string, object?> context,
-        CancellationToken cancellationToken)
+    internal EvaluationBudget CreateBudget(int sourceLength, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(template);
-        ArgumentNullException.ThrowIfNull(context);
-
         var budget = new EvaluationBudget(_limits, cancellationToken);
-        budget.CheckInput(template.Length);
-        try
-        {
-            return TemplateRenderer.Render(template, (node, resolve) => EvaluateNode(node, resolve, budget),
-                name => GetVariable(name, context), budget);
-        }
-        catch (SourceSyntaxException error)
-        {
-            throw new FormatException(error.Message, error);
-        }
+        budget.CheckInput(sourceLength);
+        return budget;
     }
 
-    private static object? GetVariable(string name, IReadOnlyDictionary<string, object?> context) =>
+    internal static ExpressionNode ParseSyntax(string expression, CancellationToken cancellationToken) =>
+        new ExpressionParser(expression, cancellationToken).Parse();
+
+    internal static object? GetVariable(string name, IReadOnlyDictionary<string, object?> context) =>
         context.TryGetValue(name, out object? value)
             ? value
             : throw new KeyNotFoundException($"Unknown variable '{name}'.");
 
-    private object? EvaluateNode(ExpressionNode node, Func<string, object?> resolve, EvaluationBudget budget)
+    internal object? EvaluateNode(ExpressionNode node, Func<string, object?> resolve, EvaluationBudget budget)
     {
         budget.ChargeSteps();
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())

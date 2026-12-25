@@ -4,7 +4,7 @@ namespace Kaiza.Expressions.Tests;
 
 public sealed class TemplateCommentTests
 {
-    private readonly ExpressionEvaluator _evaluator = new();
+    private readonly TemplateEngine _templates = new(new ExpressionEvaluator());
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
     private static readonly IReadOnlyDictionary<string, object?> EmptyContext = new Dictionary<string, object?>();
 
@@ -18,8 +18,8 @@ public sealed class TemplateCommentTests
     [InlineData("A {{-1}} B", "A -1 B")]
     public void HandlesCommentsAndLiteralWhitespace(string template, string expected)
     {
-        Assert.Empty(_evaluator.ValidateTemplate(template, Cancellation));
-        Assert.Equal(expected, _evaluator.EvaluateTemplate(template, EmptyContext, Cancellation));
+        Assert.Empty(_templates.Validate(template, Cancellation));
+        Assert.Equal(expected, _templates.Evaluate(template, EmptyContext, Cancellation));
     }
 
     [Theory]
@@ -27,8 +27,8 @@ public sealed class TemplateCommentTests
     [InlineData("{% for n in [1, 2] %}{{n}}{# comment #} {% endfor %}", "1 2 ")]
     public void HandlesCommentsInsideBlocks(string template, string expected)
     {
-        Assert.Empty(_evaluator.ValidateTemplate(template, Cancellation));
-        Assert.Equal(expected, _evaluator.EvaluateTemplate(template, EmptyContext, Cancellation));
+        Assert.Empty(_templates.Validate(template, Cancellation));
+        Assert.Equal(expected, _templates.Evaluate(template, EmptyContext, Cancellation));
     }
 
     [Theory]
@@ -37,8 +37,8 @@ public sealed class TemplateCommentTests
     [InlineData("{% if true %}{% endif -%}")]
     public void TreatsHyphensAsSyntaxRatherThanTrimMarkers(string template)
     {
-        Assert.Single(_evaluator.ValidateTemplate(template, Cancellation));
-        Assert.Throws<FormatException>(() => _evaluator.EvaluateTemplate(template, EmptyContext, Cancellation));
+        Assert.Single(_templates.Validate(template, Cancellation));
+        Assert.Throws<FormatException>(() => _templates.Evaluate(template, EmptyContext, Cancellation));
     }
 
     [Fact]
@@ -47,11 +47,11 @@ public sealed class TemplateCommentTests
         const string template = "{% if false %}\n  {# unclosed {% endif %}";
         int opening = template.IndexOf("{#", StringComparison.Ordinal);
 
-        ValidationDiagnostic error = Assert.Single(_evaluator.ValidateTemplate(template, Cancellation));
+        ValidationDiagnostic error = Assert.Single(_templates.Validate(template, Cancellation));
         Assert.Equal(new SourceSpan(opening, 2), error.Span);
         Assert.Equal((2, 3), (error.Line, error.Column));
         Assert.Contains("Unclosed template comment", error.Message);
-        Assert.Throws<FormatException>(() => _evaluator.EvaluateTemplate(template, EmptyContext, Cancellation));
+        Assert.Throws<FormatException>(() => _templates.Evaluate(template, EmptyContext, Cancellation));
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed class TemplateCommentTests
     {
         const string template = "{# ignored #}\r\n  {{ 1 + @ }}\n{% endif %}  \n";
 
-        Assert.Collection(_evaluator.ValidateTemplate(template, Cancellation),
+        Assert.Collection(_templates.Validate(template, Cancellation),
             diagnostic =>
             {
                 Assert.Equal(new SourceSpan(template.IndexOf('@'), 1), diagnostic.Span);

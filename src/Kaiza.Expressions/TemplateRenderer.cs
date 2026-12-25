@@ -22,7 +22,7 @@ internal static class TemplateRenderer
         {
             try
             {
-                expressions.Add(expression, new ExpressionParser(expression, cancellationToken).Parse());
+                expressions.Add(expression, ExpressionEvaluator.ParseSyntax(expression, cancellationToken));
             }
             catch (SourceSyntaxException error)
             {
@@ -44,7 +44,7 @@ internal static class TemplateRenderer
         {
             if (!expressions.TryGetValue(expression, out ExpressionNode? node))
             {
-                node = new ExpressionParser(expression, budget.CancellationToken).Parse();
+                node = ExpressionEvaluator.ParseSyntax(expression, budget.CancellationToken);
                 expressions.Add(expression, node);
             }
 

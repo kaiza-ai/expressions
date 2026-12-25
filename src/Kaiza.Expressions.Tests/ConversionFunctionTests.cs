@@ -57,13 +57,14 @@ public sealed class ConversionFunctionTests
     [Fact]
     public void UsesInvariantCultureInTemplates()
     {
+        var templates = new TemplateEngine(_evaluator);
         CultureInfo previousCulture = CultureInfo.CurrentCulture;
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
             const string template = "{% if 'TRUE' | toBoolean %}{{ '12.5' | toNumber | toString }}{% endif %}";
 
-            Assert.Equal("12.5", _evaluator.EvaluateTemplate(template, _context, Cancellation));
+            Assert.Equal("12.5", templates.Evaluate(template, _context, Cancellation));
         }
         finally
         {
