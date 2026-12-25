@@ -146,6 +146,22 @@ A diagnostic includes a message, one-based line and column, and a source span wi
 
 Template validation checks expressions in every branch and reports errors in independent expressions. It stops at the first malformed block or tag. Validation checks syntax and the configured input limit. Names, function arguments, and result types are checked at evaluation time. Both methods accept an optional cancellation token.
 
+## Parse once, evaluate repeatedly
+
+Use `ParseExpression` or `ParseTemplate` to prepare reusable syntax, then pass the result and a context to `EvaluateParsedExpression` or `EvaluateParsedTemplate`.
+
+~~~csharp
+ParsedExpression nextNumber = evaluator.ParseExpression("val + 1");
+ParsedTemplate greeting = evaluator.ParseTemplate("Hello {{ name }}");
+
+evaluator.EvaluateParsedExpression(nextNumber, context); // 5m
+evaluator.EvaluateParsedExpression(nextNumber, new Dictionary<string, object?> { ["val"] = 9 }); // 10m
+evaluator.EvaluateParsedTemplate(greeting, context); // "Hello Sam"
+evaluator.EvaluateParsedTemplate(greeting, new Dictionary<string, object?> { ["name"] = "Lee" }); // "Hello Lee"
+~~~
+
+Parsing captures syntax only. The evaluator used for each run supplies the function registry and limits, and each run gets a fresh budget and template scope. Parsing and evaluation both accept optional cancellation tokens. A parsed template checks syntax in every embedded expression up front, including branches a particular render may skip. Use `ValidateTemplate` or `ValidateExpression` when you want structured diagnostics.
+
 ## Evaluation limits and cancellation
 
 Each evaluation or render gets its own budget. A template shares that budget across its placeholders, conditions, functions, and nested loops.

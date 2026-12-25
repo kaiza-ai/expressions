@@ -15,17 +15,32 @@ internal static class TemplateRenderer
         new Parser(template, cancellationToken, validateExpression).Parse();
     }
 
+    internal static ParsedTemplate Parse(string template, CancellationToken cancellationToken)
+    {
+        var expressions = new Dictionary<string, ExpressionNode>(ReferenceEqualityComparer.Instance);
+        void ParseEmbeddedExpression(string expression, int offset)
+        {
+            try
+            {
+                expressions.Add(expression, new ExpressionParser(expression, cancellationToken).Parse());
+            }
+            catch (SourceSyntaxException error)
+            {
+                throw new SourceSyntaxException(error.Detail, offset + error.Span.Start, error.Span.Length);
+            }
+        }
+
+        IReadOnlyList<Node> nodes = new Parser(template, cancellationToken, ParseEmbeddedExpression).Parse();
+        cancellationToken.ThrowIfCancellationRequested();
+        return new ParsedTemplate(nodes, expressions, template.Length);
+    }
+
     internal static string Render(string template, Func<ExpressionNode, Func<string, object?>, object?> evaluate,
         Func<string, object?> resolveContext, EvaluationBudget budget)
     {
         IReadOnlyList<Node> nodes = new Parser(template, budget.CancellationToken).Parse();
-        var result = new StringBuilder(Math.Min(template.Length, budget.MaxTemplateOutputLength));
-        var locals = new Dictionary<string, object?>(StringComparer.Ordinal);
         var expressions = new Dictionary<string, ExpressionNode>(ReferenceEqualityComparer.Instance);
-
-        object? Resolve(string name) => locals.TryGetValue(name, out object? value) ? value : resolveContext(name);
-        Func<string, object?> resolve = Resolve;
-        object? Evaluate(string expression)
+        ExpressionNode GetExpression(string expression)
         {
             if (!expressions.TryGetValue(expression, out ExpressionNode? node))
             {
@@ -33,10 +48,27 @@ internal static class TemplateRenderer
                 expressions.Add(expression, node);
             }
 
-            return evaluate(node, resolve);
+            return node;
         }
 
-        RenderNodes(nodes, result, Evaluate, locals, budget);
+        return Render(nodes, template.Length, GetExpression, evaluate, resolveContext, budget);
+    }
+
+    internal static string Render(ParsedTemplate template, Func<ExpressionNode, Func<string, object?>, object?> evaluate,
+        Func<string, object?> resolveContext, EvaluationBudget budget) =>
+        Render(template.Nodes, template.SourceLength, expression => template.Expressions[expression],
+            evaluate, resolveContext, budget);
+
+    private static string Render(IReadOnlyList<Node> nodes, int sourceLength, Func<string, ExpressionNode> getExpression,
+        Func<ExpressionNode, Func<string, object?>, object?> evaluate, Func<string, object?> resolveContext,
+        EvaluationBudget budget)
+    {
+        var result = new StringBuilder(Math.Min(sourceLength, budget.MaxTemplateOutputLength));
+        var locals = new Dictionary<string, object?>(StringComparer.Ordinal);
+        object? Resolve(string name) => locals.TryGetValue(name, out object? value) ? value : resolveContext(name);
+        Func<string, object?> resolve = Resolve;
+
+        RenderNodes(nodes, result, expression => evaluate(getExpression(expression), resolve), locals, budget);
         budget.CancellationToken.ThrowIfCancellationRequested();
         return result.ToString();
     }
@@ -146,7 +178,7 @@ internal static class TemplateRenderer
             locals.Remove(name);
     }
 
-    private abstract record Node;
+    internal abstract record Node;
     private sealed record Text(string Value) : Node;
     private sealed record Placeholder(string Expression) : Node;
     private sealed record Conditional(IReadOnlyList<ConditionalBranch> Branches, IReadOnlyList<Node> ElseBody) : Node;
@@ -161,7 +193,7 @@ internal static class TemplateRenderer
     }
 
     private sealed class Parser(string template, CancellationToken cancellationToken,
-        Action<string, int>? validateExpression = null)
+        Action<string, int>? onExpression = null)
     {
         private int _position;
 
@@ -209,7 +241,7 @@ internal static class TemplateRenderer
                 if (tag == '{')
                 {
                     string expression = template[start..end];
-                    validateExpression?.Invoke(expression, start);
+                    onExpression?.Invoke(expression, start);
                     nodes.Add(new Placeholder(expression));
                     continue;
                 }
@@ -251,7 +283,7 @@ internal static class TemplateRenderer
                 if (directive.Expression.Length == 0)
                     throw directive.Error($"Expected a condition for {directive.Name}");
 
-                validateExpression?.Invoke(directive.Expression, directive.ExpressionStart);
+                onExpression?.Invoke(directive.Expression, directive.ExpressionStart);
                 branches.Add(new ConditionalBranch(directive, ReadNodes(out closing)));
                 if (closing?.Name != "elif")
                     break;
@@ -272,7 +304,7 @@ internal static class TemplateRenderer
                 throw opening.Error("The name 'loop' is reserved for loop metadata");
 
             string collection = expression.ToString();
-            validateExpression?.Invoke(collection, opening.ExpressionStart + opening.Expression.Length - collection.Length);
+            onExpression?.Invoke(collection, opening.ExpressionStart + opening.Expression.Length - collection.Length);
             IReadOnlyList<Node> body = ReadNodes(out Directive? closing);
             IReadOnlyList<Node> emptyBody = ReadElseBody(opening, closing, "endfor");
             return new Loop(variable, collection, opening.Position, body, emptyBody);

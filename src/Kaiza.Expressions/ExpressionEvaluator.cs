@@ -96,6 +96,62 @@ public sealed class ExpressionEvaluator
         return SourceValidation.Validate(template, _limits.MaxInputLength, isTemplate: true, cancellationToken);
     }
 
+    /// <summary>Parses expression syntax for repeated evaluation without resolving names or invoking functions.</summary>
+    /// <exception cref="FormatException">The expression has invalid syntax.</exception>
+    public ParsedExpression ParseExpression(string expression, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(expression);
+
+        var budget = new EvaluationBudget(_limits, cancellationToken);
+        budget.CheckInput(expression.Length);
+        ExpressionNode root = ParseExpressionSyntax(expression, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new ParsedExpression(root, expression.Length);
+    }
+
+    /// <summary>Parses a template and all embedded expressions for repeated rendering.</summary>
+    /// <exception cref="FormatException">A block, placeholder, or embedded expression has invalid syntax.</exception>
+    public ParsedTemplate ParseTemplate(string template, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+
+        var budget = new EvaluationBudget(_limits, cancellationToken);
+        budget.CheckInput(template.Length);
+        try
+        {
+            return TemplateRenderer.Parse(template, cancellationToken);
+        }
+        catch (SourceSyntaxException error)
+        {
+            throw new FormatException(error.Message, error);
+        }
+    }
+
+    /// <summary>Evaluates parsed syntax using this evaluator's functions and limits.</summary>
+    public object? EvaluateParsedExpression(ParsedExpression expression, IReadOnlyDictionary<string, object?> context,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(expression);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var budget = new EvaluationBudget(_limits, cancellationToken);
+        budget.CheckInput(expression.SourceLength);
+        return EvaluateExpressionRoot(expression.Root, context, budget);
+    }
+
+    /// <summary>Renders a parsed template using this evaluator's functions and limits.</summary>
+    public string EvaluateParsedTemplate(ParsedTemplate template, IReadOnlyDictionary<string, object?> context,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var budget = new EvaluationBudget(_limits, cancellationToken);
+        budget.CheckInput(template.SourceLength);
+        return TemplateRenderer.Render(template, (node, resolve) => EvaluateNode(node, resolve, budget),
+            name => GetVariable(name, context), budget);
+    }
+
     /// <summary>
     /// Evaluates an expression using the supplied context for variable lookup.
     /// Numeric literals and arithmetic results are decimals, and comparisons return booleans.
@@ -135,18 +191,26 @@ public sealed class ExpressionEvaluator
 
         var budget = new EvaluationBudget(_limits, cancellationToken);
         budget.CheckInput(expression.Length);
-        ExpressionNode root;
+        return EvaluateExpressionRoot(ParseExpressionSyntax(expression, cancellationToken), context, budget);
+    }
+
+    private static ExpressionNode ParseExpressionSyntax(string expression, CancellationToken cancellationToken)
+    {
         try
         {
-            root = new ExpressionParser(expression, cancellationToken).Parse();
+            return new ExpressionParser(expression, cancellationToken).Parse();
         }
         catch (SourceSyntaxException error)
         {
             throw new FormatException(error.Message, error);
         }
+    }
 
+    private object? EvaluateExpressionRoot(ExpressionNode root, IReadOnlyDictionary<string, object?> context,
+        EvaluationBudget budget)
+    {
         object? result = EvaluateNode(root, name => GetVariable(name, context), budget);
-        cancellationToken.ThrowIfCancellationRequested();
+        budget.CancellationToken.ThrowIfCancellationRequested();
         return result;
     }
 
