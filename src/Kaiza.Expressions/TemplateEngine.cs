@@ -19,7 +19,7 @@ public sealed class TemplateEngine
     {
         ArgumentNullException.ThrowIfNull(template);
         return SourceValidation.Validate(template, _evaluator.MaxInputLength, cancellationToken,
-            inspect => TemplateRenderer.ValidateSyntax(template, cancellationToken, inspect));
+            inspect => TemplateParser.ValidateSyntax(template, cancellationToken, inspect));
     }
 
     /// <summary>Parses a template and all embedded expressions for repeated rendering.</summary>
@@ -31,7 +31,7 @@ public sealed class TemplateEngine
 
         try
         {
-            return TemplateRenderer.Parse(template, cancellationToken);
+            return TemplateParser.Parse(template, cancellationToken);
         }
         catch (SourceSyntaxException error)
         {
@@ -65,7 +65,21 @@ public sealed class TemplateEngine
         EvaluationBudget budget = _evaluator.CreateBudget(template.Length, cancellationToken);
         try
         {
-            return TemplateRenderer.Render(template, (node, resolve) => _evaluator.EvaluateNode(node, resolve, budget),
+            var nodes = TemplateParser.ParseNodes(template, cancellationToken);
+            var expressions = new Dictionary<string, ExpressionNode>(ReferenceEqualityComparer.Instance);
+            ExpressionNode GetExpression(string expression)
+            {
+                if (!expressions.TryGetValue(expression, out ExpressionNode? node))
+                {
+                    node = ExpressionEvaluator.ParseSyntax(expression, cancellationToken);
+                    expressions.Add(expression, node);
+                }
+
+                return node;
+            }
+
+            return TemplateRenderer.Render(nodes, template.Length, GetExpression,
+                (node, resolve) => _evaluator.EvaluateNode(node, resolve, budget),
                 name => ExpressionEvaluator.GetVariable(name, context), budget);
         }
         catch (SourceSyntaxException error)

@@ -8,6 +8,17 @@ public sealed class TemplateEngineTests
     private static readonly IReadOnlyDictionary<string, object?> EmptyContext = new Dictionary<string, object?>();
 
     [Fact]
+    public void ChecksAllBranchesWhenParsingAndValidatingButOnlyEvaluatesSelectedBranches()
+    {
+        var templates = new TemplateEngine(new ExpressionEvaluator());
+        const string source = "{% if false %}{{ @ }}{% else %}ready{% endif %}";
+
+        Assert.Single(templates.Validate(source, Cancellation));
+        Assert.Throws<FormatException>(() => templates.Parse(source, Cancellation));
+        Assert.Equal("ready", templates.Evaluate(source, EmptyContext, Cancellation));
+    }
+
+    [Fact]
     public void SharesRegisteredFunctionsWithTheExpressionEvaluator()
     {
         var evaluator = new ExpressionEvaluator();

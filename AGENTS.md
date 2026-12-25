@@ -7,7 +7,7 @@ Kaiza Expressions is a standalone C# library targeting .NET 10. Keep it independ
 - `src/Kaiza.Expressions.slnx` contains the library and test projects.
 - `src/Kaiza.Expressions/ExpressionEvaluator.cs` exposes expression parsing, validation, evaluation, and function registration.
 - `src/Kaiza.Expressions/TemplateEngine.cs` exposes template parsing, validation, and evaluation using a supplied `ExpressionEvaluator`.
-- `ExpressionLexer.cs`, `ExpressionParser.cs`, and `Syntax.cs` define the expression grammar and AST. `TemplateRenderer.cs` handles template parsing, rendering, and loop scope.
+- `ExpressionLexer.cs`, `ExpressionParser.cs`, and `Syntax.cs` define the expression grammar and AST. `TemplateParser.cs` parses template syntax, and `TemplateRenderer.cs` handles rendering and loop scope.
 - `src/Kaiza.Expressions/Functions/` contains built-ins grouped by type under `Kaiza.Expressions.Functions`.
 - `src/Kaiza.Expressions.Tests/` contains xUnit tests that exercise the public evaluator.
 
