@@ -71,7 +71,7 @@ Value restored = JsonSerializer.Deserialize<Value>(json, options)!;
 | Null-safe access and fallback values | `order.customer?.name ?? 'Guest'` |
 | Zero-based array indexing | `order.items[val - 4].price` |
 | Member and index access on expression results | `first(order.items).name`, `[1, 2][0]`, or `(order.items \| first).price` |
-| Comparisons and Boolean logic | `val >= 1 && !(val >= 10)` |
+| Comparisons and Boolean logic | `val >= 1 && !(val >= 10)` or `val >= 1 and not (val >= 10)` |
 | Date literals and comparisons | `order.dueDate < @'2026-01-01'` |
 | Duration literals and arithmetic | `@'2026-01-01T09:30Z' + #'01:30:00'` |
 | Direct function calls | `len(substr('abcdef', 1, 5))` |
@@ -82,7 +82,8 @@ Value restored = JsonSerializer.Deserialize<Value>(json, options)!;
 - Whole-number literals use Integer within the signed 64-bit range. Literals with a decimal point or a larger magnitude use Decimal within its range.
 - Integer addition, subtraction, multiplication, and negation use checked `long` arithmetic. Mixed arithmetic promotes to `decimal`, and division always returns Decimal. Arithmetic uses .NET decimal precision and rounding, including for non-terminating quotients. Overflow raises `OverflowException`. Division by zero raises `DivideByZeroException`.
 - Comparisons use `==`, `!=`, `<`, `<=`, `>`, and `>=`. Equality is structural, uses ordinal string comparison, and treats incompatible kinds as unequal. Ordered comparisons accept two numbers, two dates, or two durations. Ordering incompatible operands and using Null in arithmetic or Boolean operations raise `InvalidOperationException`.
-- Boolean operators require Boolean operands. `&&` and `||` short-circuit. Member and index access bind before unary operators, unary operators before pipes, pipes before binary arithmetic, and comparisons before `&&` and `||`. Use parentheses to group an expression.
+- Boolean operators require Boolean operands. The case-sensitive keywords `and`, `or`, and `not` are aliases for `&&`, `||`, and `!`. Both forms can be mixed in expressions and templates. `and` and `or` short-circuit in either spelling. Member and index access bind before unary operators, unary operators before pipes, pipes before binary arithmetic, and comparisons before `and` and `or`. `and` binds before `or`. Use parentheses to group an expression.
+- The lowercase words `and`, `or`, and `not` are reserved as variable, loop variable, and function names. They can still be used as object keys and member names, as in `{and: true}.and`.
 - Literals include `true`, `false`, `null`, and single- or double-quoted strings. Strings support backslash escapes for quotes, backslashes, newline, carriage return, and tab.
 - Array literals can contain expressions and other arrays. `[]` creates an empty array.
 - Object literals use comma-separated `key: expression` pairs in braces. `{}` creates an empty object. Keys can be bare names or quoted strings. Values can be any expression, including nested arrays and objects. Duplicate keys and trailing commas are syntax errors.

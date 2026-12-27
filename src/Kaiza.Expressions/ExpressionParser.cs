@@ -102,8 +102,7 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
             string name = key.Kind switch
             {
                 TokenKind.String => key.StringValue!,
-                TokenKind.Identifier or TokenKind.True or TokenKind.False or TokenKind.Null =>
-                    source.Substring(key.Position, key.Length),
+                _ when IsPropertyName(key) => source.Substring(key.Position, key.Length),
                 _ => throw Expected("an object key")
             };
 
@@ -283,7 +282,7 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
                 continue;
             }
 
-            if (_current.Kind is not (TokenKind.Identifier or TokenKind.True or TokenKind.False or TokenKind.Null))
+            if (!IsPropertyName(_current))
                 throw Expected("a member name");
 
             Token member = Advance();
@@ -292,6 +291,14 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
 
         return new AccessPathNode(receiver, path);
     }
+
+    private bool IsPropertyName(Token token) => token.Kind switch
+    {
+        TokenKind.Identifier or TokenKind.True or TokenKind.False or TokenKind.Null => true,
+        // Only the keyword spellings of the Boolean operators can be property names.
+        TokenKind.And or TokenKind.Or or TokenKind.Not => char.IsLetter(source[token.Position]),
+        _ => false
+    };
 
     private static bool IsPathAccess(TokenKind kind) =>
         kind is TokenKind.Dot or TokenKind.NullSafeDot or TokenKind.OpenBracket;
