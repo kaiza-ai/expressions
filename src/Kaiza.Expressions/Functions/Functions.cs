@@ -25,6 +25,10 @@ internal static class Functions
         evaluator.RegisterBudgetedFunction("formatDate", DateFunctions.FormatDate);
         evaluator.RegisterFunction("addDays", DateFunctions.AddDays);
         evaluator.RegisterBudgetedFunction("parseDuration", DurationFunctions.ParseDuration);
+        evaluator.RegisterFunction("totalDays", DurationFunctions.TotalDays);
+        evaluator.RegisterFunction("totalHours", DurationFunctions.TotalHours);
+        evaluator.RegisterFunction("totalMinutes", DurationFunctions.TotalMinutes);
+        evaluator.RegisterFunction("totalSeconds", DurationFunctions.TotalSeconds);
 
         evaluator.RegisterFunction("count", CollectionFunctions.Count);
         evaluator.RegisterBudgetedFunction("contains", Contains);

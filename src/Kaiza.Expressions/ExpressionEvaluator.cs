@@ -20,6 +20,7 @@ namespace Kaiza.Expressions;
 /// accepts an optional exact format, and assumes UTC when the text has no offset.
 /// <c>addDays</c> accepts signed whole days and preserves the input offset.
 /// <c>parseDuration</c> parses invariant .NET time interval text into a <see cref="Value.DurationValue"/>.
+/// <c>totalDays</c>, <c>totalHours</c>, <c>totalMinutes</c>, and <c>totalSeconds</c> convert a duration to decimal units.
 /// <c>count</c> accepts arrays and objects. <c>first</c> and <c>last</c> accept arrays.
 /// Array <c>contains(value)</c> uses expression equality. <c>keys</c> returns an object's keys in unspecified order.
 /// <c>count</c> returns zero for an empty collection. <c>first</c> and <c>last</c> require at least one item.

@@ -9,7 +9,8 @@ public sealed class DurationFunctionTests
     private static readonly IReadOnlyDictionary<string, Value> Context = new Dictionary<string, Value>
     {
         ["interval"] = Value.From(" 01:30 "),
-        ["start"] = Value.From(new DateTimeOffset(2025, 1, 2, 0, 0, 0, TimeSpan.Zero))
+        ["start"] = Value.From(new DateTimeOffset(2025, 1, 2, 0, 0, 0, TimeSpan.Zero)),
+        ["duration"] = Value.From(TimeSpan.FromHours(36))
     };
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -26,6 +27,45 @@ public sealed class DurationFunctionTests
     public void ParsesDurationValuesInDirectAndPipeCalls(string expression, long expectedTicks)
     {
         Assert.Equal(Value.From(TimeSpan.FromTicks(expectedTicks)), _evaluator.Evaluate(expression, Context, Cancellation));
+    }
+
+    [Theory]
+    [InlineData("totalDays(duration)", "duration | totalDays", "1.5")]
+    [InlineData("totalHours(duration)", "duration | totalHours()", "36")]
+    [InlineData("totalMinutes(duration)", "duration | totalMinutes", "2160")]
+    [InlineData("totalSeconds(duration)", "duration | totalSeconds", "129600")]
+    public void ConvertsTheFullDurationInDirectAndPipeCalls(string direct, string pipe, string expected)
+    {
+        Value total = Value.From(decimal.Parse(expected, CultureInfo.InvariantCulture));
+
+        Assert.Equal(total, _evaluator.Evaluate(direct, Context, Cancellation));
+        Assert.Equal(total, _evaluator.Evaluate(pipe, Context, Cancellation));
+    }
+
+    [Theory]
+    [InlineData("totalHours(parseDuration('00:00:00'))", "0")]
+    [InlineData("totalMinutes(parseDuration('-00:01:30'))", "-1.5")]
+    [InlineData("'00:01:30.25' | parseDuration | totalSeconds", "90.25")]
+    [InlineData("totalMinutes(parseDuration('00:00:01'))", "0.0166666666666666666666666667")]
+    [InlineData("totalSeconds(parseDuration('00:00:00.0000001'))", "0.0000001")]
+    [InlineData("totalSeconds(parseDuration('10675199.02:48:05.4775807'))", "922337203685.4775807")]
+    [InlineData("'-10675199.02:48:05.4775808' | parseDuration | totalSeconds", "-922337203685.4775808")]
+    public void PreservesSignAndUsesDecimalPrecisionForDurationTotals(string expression, string expected)
+    {
+        Assert.Equal(Value.From(decimal.Parse(expected, CultureInfo.InvariantCulture)),
+            _evaluator.Evaluate(expression, Context, Cancellation));
+    }
+
+    [Theory]
+    [InlineData("totalDays(1)")]
+    [InlineData("null | totalHours")]
+    [InlineData("totalMinutes(interval)")]
+    [InlineData("start | totalSeconds")]
+    [InlineData("totalDays(duration, 1)")]
+    [InlineData("duration | totalHours(1)")]
+    public void RequiresADurationAndNoAdditionalArguments(string expression)
+    {
+        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, Context, Cancellation));
     }
 
     [Fact]

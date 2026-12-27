@@ -136,7 +136,7 @@ The signatures below show pipe form. For example, `value | round(2)` is equivale
 | String | `len`, `substr(start, length)`, `trim`, `upper`, `lower`, `replace(old, new)`, `contains(value)`, `split(separator)`, `startsWith(prefix)`, `endsWith(suffix)` | Length and zero-based substring positions use UTF-16 code units. Casing is invariant. String matching is case-sensitive and ordinal. |
 | Math | `abs`, `round`, `round(places)`, `floor`, `ceil`, `formatNumber(format)` | Arithmetic helpers return decimals. `round` defaults to zero decimal places, accepts 0–28 places, and rounds midpoints to even. `formatNumber` returns a string. |
 | Date | `parseDate`, `parseDate(format)`, `formatDate(format)`, `addDays(days)` | Parsing and formatting use invariant culture. `parseDate` returns a DateTime value and assumes UTC when the text has no offset. `addDays` accepts signed whole days and preserves the input offset. |
-| Duration | `parseDuration` | Parses invariant .NET time interval text into a Duration value. |
+| Duration | `parseDuration`, `totalDays`, `totalHours`, `totalMinutes`, `totalSeconds` | Parse invariant .NET time interval text or convert a Duration to decimal units. |
 | Collection | `count`, `first`, `last`, `sum`, `min`, `max`, `average`, `contains(value)`, `join(separator)` | Accept Array values. `count` also accepts Object values. The numeric aggregates return decimals. On empty arrays, `count` and `sum` return zero, and `first`, `last`, `min`, `max`, and `average` raise `InvalidOperationException`. |
 | Object | `get(key)`, `hasKey(key)`, `keys` | Look up case-sensitive string keys or return all keys as an Array of strings in unspecified order. |
 | Conversion | `toNumber`, `toString`, `toBoolean` | Explicit conversions to decimal numbers, text, and Booleans. |
@@ -153,7 +153,7 @@ The signatures below show pipe form. For example, `value | round(2)` is equivale
 
 The same function works in templates, for example `{{ order.total \| formatNumber('N2') }}`.
 
-### Parsing durations
+### Parsing and converting durations
 
 `parseDuration(text)` uses invariant .NET `TimeSpan` parsing. Common forms include a whole number of days, `hh:mm`, `hh:mm:ss`, and `d.hh:mm:ss`. Seconds can have fractional digits, and a leading minus sign makes the duration negative. Invalid or out-of-range text raises `FormatException`.
 
@@ -164,6 +164,15 @@ The same function works in templates, for example `{{ order.total \| formatNumbe
 | `parseDuration('01:30') + parseDuration('00:15')` | Duration of 1 hour and 45 minutes |
 
 In a template, `{{ '00:00:01.5' | parseDuration }}` renders as `00:00:01.5000000`.
+
+`totalDays`, `totalHours`, `totalMinutes`, and `totalSeconds` each take one Duration and return the full elapsed amount in the requested unit as a Decimal, including fractions and the sign. A day is 24 hours. The functions divide the duration's ticks by the ticks per unit using decimal arithmetic.
+
+| Expression | Result |
+| --- | --- |
+| `totalDays(parseDuration('1.12:00:00'))` | `1.5` |
+| `'1.12:00:00' \| parseDuration \| totalHours` | `36` |
+| `totalMinutes(parseDuration('-00:01:30'))` | `-1.5` |
+| `'00:01:30.25' \| parseDuration \| totalSeconds` | `90.25` |
 
 ### Collection and text helpers
 
