@@ -1,6 +1,6 @@
 # Kaiza Expressions
 
-Kaiza Expressions is a standalone .NET 10 library for evaluating expressions and rendering text templates. Callers supply a context dictionary and can register their own functions on an evaluator instance.
+Kaiza Expressions is a standalone .NET 10 library for evaluating expressions and rendering text templates. Callers supply a context or dictionary of bindings and can register their own functions on an evaluator instance.
 
 ## Quick start
 
@@ -70,6 +70,29 @@ All six comparison operators support `DateOnly`, `DateTime`, and `DateTimeOffset
 ### Context access
 
 The caller chooses which values to expose through the context passed to `ExpressionEvaluator.Evaluate` or `TemplateEngine.Evaluate`. Expressions can read the keys of supplied dictionaries and the public readable instance properties of supplied objects, including those reached through nested values. To expose only selected properties of an object, pass a dictionary or a separate object containing just those values.
+
+Create a `Context` for a root scope and call `CreateScope()` to create a child. Children can create further children and see updates to their parent scopes.
+
+```csharp
+var root = new Context();
+root.Set("name", "Sam");
+root.Set("count", 1);
+
+IContext child = root.CreateScope();
+child.Set("count", 2);
+
+evaluator.Evaluate("name | upper", child); // "SAM"
+templates.Evaluate("{{ name }} has {{ count }} items", child); // "Sam has 2 items"
+
+child.Remove("count");
+evaluator.Evaluate("count", child); // 1
+```
+
+Evaluation accepts `IReadOnlyContext`, which exposes `TryResolve`. `IContext` adds `Set`, `Remove`, and `CreateScope`. Lookup starts in the current scope and walks up the parent chain. A local binding shadows an inherited binding even when its value is `null`. `Set` and `Remove` affect only local bindings. Once the top-level identifier resolves, the rest of the path is evaluated on that value. An unknown identifier or missing member still raises `KeyNotFoundException`.
+
+`new Context(values)` creates a shallow copy of an `IReadOnlyDictionary<string, object?>` with case-sensitive ordinal keys. Existing dictionary overloads use the supplied dictionary's lookup behavior through a read-only root context. If an untyped `null` argument makes an overload ambiguous, use a typed argument to select the intended overload.
+
+Independent children of a stable parent can be evaluated concurrently. Coordinate any write to a scope with reads and writes of that scope, including lookups from descendants. Read-only context access does not make stored objects deeply immutable. Callers are responsible for safe access to shared objects, dictionaries passed directly to evaluation, and custom function state during concurrent evaluation.
 
 ## Functions
 
