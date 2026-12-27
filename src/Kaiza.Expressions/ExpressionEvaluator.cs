@@ -14,6 +14,7 @@ namespace Kaiza.Expressions;
 /// <c>endsWith</c> is case-sensitive and ordinal. <c>join(separator)</c> joins an array of strings.
 /// Numeric pipes include <c>abs</c>, <c>floor</c>, <c>ceil</c>, and <c>round</c>.
 /// <c>round</c> accepts 0 through 28 decimal places, defaults to zero places, and rounds midpoints to even.
+/// <c>formatNumber(format)</c> formats an integer or decimal using an invariant .NET numeric format.
 /// Date pipes include <c>parseDate</c>, <c>formatDate(format)</c>, and <c>addDays(days)</c>.
 /// Parsing and formatting use invariant culture. <c>parseDate</c> returns a <see cref="Value.DateTimeValue"/>,
 /// accepts an optional exact format, and assumes UTC when the text has no offset.

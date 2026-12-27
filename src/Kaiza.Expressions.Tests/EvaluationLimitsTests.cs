@@ -99,6 +99,20 @@ public sealed class EvaluationLimitsTests
             nameof(EvaluationLimits.MaxEvaluationSteps), limit);
     }
 
+    [Theory]
+    [InlineData("formatNumber(42, 'D5')", 9)]
+    [InlineData("formatNumber(1.2, 'F999999999')", 100)]
+    [InlineData("42 | formatNumber('X999999999')", 100)]
+    [InlineData("formatNumber(1, format)", 100)]
+    public void BoundsNumericFormattingWorkAndOutput(string expression, int limit)
+    {
+        var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = limit });
+        var context = new Dictionary<string, Value> { ["format"] = Value.From("F999999999\0ignored") };
+
+        AssertLimit(() => evaluator.Evaluate(expression, context, TestContext.Current.CancellationToken),
+            nameof(EvaluationLimits.MaxEvaluationSteps), limit);
+    }
+
     [Fact]
     public void CountsLoopIterationsAcrossNestedAndSequentialLoops()
     {

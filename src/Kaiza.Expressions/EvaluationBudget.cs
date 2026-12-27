@@ -16,12 +16,16 @@ internal sealed class EvaluationBudget(EvaluationLimits limits, CancellationToke
             throw new EvaluationLimitExceededException(nameof(limits.MaxInputLength), limits.MaxInputLength);
     }
 
-    internal void ChargeSteps(long steps = 1)
+    internal void CheckSteps(long steps)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (steps > _remainingSteps)
             throw new EvaluationLimitExceededException(nameof(limits.MaxEvaluationSteps), limits.MaxEvaluationSteps);
+    }
 
+    internal void ChargeSteps(long steps = 1)
+    {
+        CheckSteps(steps);
         _remainingSteps -= (int)steps;
     }
 

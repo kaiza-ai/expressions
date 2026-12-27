@@ -19,6 +19,7 @@ internal static class Functions
         evaluator.RegisterFunction("round", MathFunctions.Round);
         evaluator.RegisterFunction("floor", MathFunctions.Floor);
         evaluator.RegisterFunction("ceil", MathFunctions.Ceil);
+        evaluator.RegisterBudgetedFunction("formatNumber", MathFunctions.FormatNumber);
 
         evaluator.RegisterBudgetedFunction("parseDate", DateFunctions.ParseDate);
         evaluator.RegisterBudgetedFunction("formatDate", DateFunctions.FormatDate);
