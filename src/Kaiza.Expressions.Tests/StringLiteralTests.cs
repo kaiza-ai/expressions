@@ -5,9 +5,9 @@ namespace Kaiza.Expressions.Tests;
 public sealed class StringLiteralTests
 {
     private readonly ExpressionEvaluator _evaluator = new();
-    private readonly IReadOnlyDictionary<string, object?> _context = new Dictionary<string, object?>
+    private readonly IReadOnlyDictionary<string, Value> _context = new Dictionary<string, Value>
     {
-        ["status"] = "approved"
+        ["status"] = Value.From("approved")
     };
 
     [Theory]
@@ -20,7 +20,7 @@ public sealed class StringLiteralTests
     [InlineData("'' == ''", true)]
     public void ComparesStringLiterals(string expression, bool expected)
     {
-        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(expected, Assert.IsType<Value.BooleanValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Fact]
@@ -28,17 +28,17 @@ public sealed class StringLiteralTests
     {
         _evaluator.RegisterFunction("format", (input, arguments) =>
         {
-            Assert.Equal("approved", Assert.IsType<string>(input));
+            Assert.Equal("approved", Assert.IsType<Value.StringValue>(input).Data);
             Assert.Collection(arguments,
-                value => Assert.Equal("a,b) | &&", Assert.IsType<string>(value)),
-                value => Assert.Equal("it's \"done\"", Assert.IsType<string>(value)),
-                value => Assert.Equal(string.Empty, Assert.IsType<string>(value)));
+                value => Assert.Equal("a,b) | &&", Assert.IsType<Value.StringValue>(value).Data),
+                value => Assert.Equal("it's \"done\"", Assert.IsType<Value.StringValue>(value).Data),
+                value => Assert.Equal(string.Empty, Assert.IsType<Value.StringValue>(value).Data));
             return arguments[1];
         });
 
-        object? result = _evaluator.Evaluate("""status | format('a,b) | &&', "it's \"done\"", '')""", _context, TestContext.Current.CancellationToken);
+        Value result = _evaluator.Evaluate("""status | format('a,b) | &&', "it's \"done\"", '')""", _context, TestContext.Current.CancellationToken);
 
-        Assert.Equal("it's \"done\"", result);
+        Assert.Equal(Value.From("it's \"done\""), result);
     }
 
     [Theory]
@@ -48,13 +48,13 @@ public sealed class StringLiteralTests
     [InlineData("""'東京 café'""", "東京 café")]
     public void EvaluatesStringLiteralValues(string expression, string expected)
     {
-        Assert.Equal(expected, Assert.IsType<string>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(expected, Assert.IsType<Value.StringValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Fact]
     public void PipesAStringLiteralToABuiltInFunction()
     {
-        Assert.Equal(3, Assert.IsType<int>(_evaluator.Evaluate("'abc' | len", _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(3, Assert.IsType<Value.IntegerValue>(_evaluator.Evaluate("'abc' | len", _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Theory]

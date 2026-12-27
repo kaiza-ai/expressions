@@ -4,7 +4,10 @@ namespace Kaiza.Expressions;
 public interface IContext : IReadOnlyContext
 {
     /// <summary>Sets a value in the current scope.</summary>
-    void Set(string name, object? value);
+    void Set(string name, Value value);
+
+    /// <summary>Adds or replaces a nested property in the current scope. All intermediate objects must exist.</summary>
+    void SetProperty(string name, IReadOnlyList<string> path, Value value);
 
     /// <summary>Removes a binding from the current scope and returns true if it existed locally.</summary>
     bool Remove(string name);

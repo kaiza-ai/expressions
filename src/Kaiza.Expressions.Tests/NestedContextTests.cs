@@ -5,9 +5,9 @@ namespace Kaiza.Expressions.Tests;
 public sealed class NestedContextTests
 {
     private readonly ExpressionEvaluator _evaluator = new();
-    private readonly IReadOnlyDictionary<string, object?> _context = new Dictionary<string, object?>
+    private readonly IReadOnlyDictionary<string, Value> _context = new Dictionary<string, Value>
     {
-        ["order"] = new Dictionary<string, object?>
+        ["order"] = Value.From(new Dictionary<string, object?>
         {
             ["customer"] = new Dictionary<string, object?>
             {
@@ -17,10 +17,9 @@ public sealed class NestedContextTests
             },
             ["total"] = 125,
             ["shipping"] = null
-        },
-        ["settings"] = new Dictionary<string, string> { ["status"] = "approved" },
-        ["record"] = new Order(new Customer("approved"), 50),
-        ["indexed"] = new IndexedValue()
+        }),
+        ["settings"] = Value.From(new Dictionary<string, string> { ["status"] = "approved" }),
+        ["record"] = Value.From(new Dictionary<string, object?> { ["Customer"] = new Dictionary<string, object?> { ["Status"] = "approved" }, ["Total"] = 50 })
     };
 
     [Theory]
@@ -35,21 +34,22 @@ public sealed class NestedContextTests
     [InlineData("order.shipping != null && order.shipping.city == 'Paris'", false)]
     public void ResolvesNestedMembersInExpressions(string expression, bool expected = true)
     {
-        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(expected, Assert.IsType<Value.BooleanValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Fact]
-    public void UsesTheDictionaryComparerForNestedKeys()
+    public void UsesOrdinalNestedKeys()
     {
-        var context = new Dictionary<string, object?>
+        var context = new Dictionary<string, Value>
         {
-            ["order"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+            ["order"] = Value.From(new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
             {
                 ["Status"] = "approved"
-            }
+            })
         };
 
-        Assert.Equal("approved", _evaluator.Evaluate("order.status", context, TestContext.Current.CancellationToken));
+        Assert.Equal(Value.From("approved"), _evaluator.Evaluate("order.Status", context, TestContext.Current.CancellationToken));
+        Assert.Throws<KeyNotFoundException>(() => _evaluator.Evaluate("order.status", context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -59,7 +59,6 @@ public sealed class NestedContextTests
     [InlineData("record.Customer.status", "status")]
     [InlineData("record.Customer.Hidden", "Hidden")]
     [InlineData("record.Customer.StaticStatus", "StaticStatus")]
-    [InlineData("indexed.Item", "Item")]
     public void ReportsUnknownMembers(string expression, string name)
     {
         KeyNotFoundException error = Assert.Throws<KeyNotFoundException>(
@@ -91,20 +90,6 @@ public sealed class NestedContextTests
     [Fact]
     public void StillParsesDecimalPoints()
     {
-        Assert.Equal(126.5m, _evaluator.Evaluate("order.total + 1. + .5", _context, TestContext.Current.CancellationToken));
-    }
-
-    private sealed record Order(Customer Customer, int Total);
-
-    private sealed record Customer(string Status)
-    {
-        private string Hidden => Status;
-
-        public static string StaticStatus => "approved";
-    }
-
-    private sealed class IndexedValue
-    {
-        public int this[int index] => index;
+        Assert.Equal(Value.From(126.5m), _evaluator.Evaluate("order.total + 1. + .5", _context, TestContext.Current.CancellationToken));
     }
 }

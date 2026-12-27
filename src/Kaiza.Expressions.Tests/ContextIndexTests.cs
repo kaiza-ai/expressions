@@ -5,19 +5,18 @@ namespace Kaiza.Expressions.Tests;
 public sealed class ContextIndexTests
 {
     private readonly ExpressionEvaluator _evaluator = new();
-    private readonly IReadOnlyDictionary<string, object?> _context = new Dictionary<string, object?>
+    private readonly IReadOnlyDictionary<string, Value> _context = new Dictionary<string, Value>
     {
-        ["order"] = new Dictionary<string, object?>
+        ["order"] = Value.From(new Dictionary<string, object?>
         {
-            ["items"] = new List<Item> { new(125m, "approved"), new(75m, "pending") }
-        },
-        ["prices"] = new[] { 125, 75 },
-        ["matrix"] = new[] { new[] { 1, 2 }, new[] { 3, 4 } },
-        ["rectangular"] = new int[2, 2],
-        ["nullableItems"] = new List<string?> { null },
-        ["empty"] = Array.Empty<int>(),
-        ["missingItems"] = null,
-        ["selected"] = 0
+            ["items"] = new[] { new Dictionary<string, object?> { ["Price"] = 125m, ["Status"] = "approved" }, new Dictionary<string, object?> { ["Price"] = 75m, ["Status"] = "pending" } }
+        }),
+        ["prices"] = Value.From(new[] { 125, 75 }),
+        ["matrix"] = Value.From(new[] { new[] { 1, 2 }, new[] { 3, 4 } }),
+        ["nullableItems"] = Value.From(new List<string?> { null }),
+        ["empty"] = Value.From(Array.Empty<int>()),
+        ["missingItems"] = Value.Null,
+        ["selected"] = Value.From(0)
     };
 
     [Theory]
@@ -33,13 +32,13 @@ public sealed class ContextIndexTests
     [InlineData("false && prices[2] > 0", false)]
     public void EvaluatesIndexedContextPaths(string expression, bool expected)
     {
-        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(expected, Assert.IsType<Value.BooleanValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Fact]
     public void ReturnsTheOriginalArrayElementType()
     {
-        Assert.Equal(125, Assert.IsType<int>(_evaluator.Evaluate("prices[0]", _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(125, Assert.IsType<Value.IntegerValue>(_evaluator.Evaluate("prices[0]", _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Theory]
@@ -59,7 +58,6 @@ public sealed class ContextIndexTests
     [InlineData("prices[true]")]
     [InlineData("missingItems[0]")]
     [InlineData("order[0]")]
-    [InlineData("rectangular[0]")]
     public void RejectsInvalidIndexOperands(string expression)
     {
         Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
@@ -76,5 +74,4 @@ public sealed class ContextIndexTests
         Assert.Contains($"position {position}.", error.Message);
     }
 
-    private sealed record Item(decimal Price, string Status);
 }

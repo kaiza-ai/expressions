@@ -6,12 +6,10 @@ namespace Kaiza.Expressions.Tests;
 public sealed class ConversionFunctionTests
 {
     private readonly ExpressionEvaluator _evaluator = new();
-    private readonly IReadOnlyDictionary<string, object?> _context = new Dictionary<string, object?>
+    private readonly IReadOnlyDictionary<string, Value> _context = new Dictionary<string, Value>
     {
-        ["count"] = 12,
-        ["tiny"] = double.Epsilon,
-        ["infinity"] = float.PositiveInfinity,
-        ["nan"] = double.NaN
+        ["count"] = Value.From(12),
+        ["tiny"] = Value.From(double.Epsilon)
     };
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -25,7 +23,7 @@ public sealed class ConversionFunctionTests
     [InlineData("toNumber('2.5') * 2", "5")]
     public void ConvertsToDecimal(string expression, string expected)
     {
-        decimal result = Assert.IsType<decimal>(_evaluator.Evaluate(expression, _context, Cancellation));
+        decimal result = Assert.IsType<Value.DecimalValue>(_evaluator.Evaluate(expression, _context, Cancellation)).Data;
 
         Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), result);
     }
@@ -38,7 +36,7 @@ public sealed class ConversionFunctionTests
     [InlineData("null | toString", "")]
     public void ConvertsToString(string expression, string expected)
     {
-        Assert.Equal(expected, Assert.IsType<string>(_evaluator.Evaluate(expression, _context, Cancellation)));
+        Assert.Equal(expected, Assert.IsType<Value.StringValue>(_evaluator.Evaluate(expression, _context, Cancellation)).Data);
     }
 
     [Theory]
@@ -47,11 +45,11 @@ public sealed class ConversionFunctionTests
     [InlineData("toBoolean('FaLsE')", false)]
     [InlineData("0 | toBoolean()", false)]
     [InlineData("toBoolean(-1)", true)]
-    [InlineData("tiny | toBoolean", true)]
+    [InlineData("tiny | toBoolean", false)]
     [InlineData("toBoolean('true') && !toBoolean(0)", true)]
     public void ConvertsToBoolean(string expression, bool expected)
     {
-        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context, Cancellation)));
+        Assert.Equal(expected, Assert.IsType<Value.BooleanValue>(_evaluator.Evaluate(expression, _context, Cancellation)).Data);
     }
 
     [Fact]
@@ -83,12 +81,10 @@ public sealed class ConversionFunctionTests
         Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, _context, Cancellation));
     }
 
-    [Theory]
-    [InlineData("toNumber('1e29')")]
-    [InlineData("infinity | toNumber")]
-    public void RejectsNumbersOutsideTheDecimalRange(string expression)
+    [Fact]
+    public void RejectsNumbersOutsideTheDecimalRange()
     {
-        Assert.Throws<OverflowException>(() => _evaluator.Evaluate(expression, _context, Cancellation));
+        Assert.Throws<OverflowException>(() => _evaluator.Evaluate("toNumber('1e29')", _context, Cancellation));
     }
 
     [Theory]
@@ -96,8 +92,6 @@ public sealed class ConversionFunctionTests
     [InlineData("toNumber([])")]
     [InlineData("toBoolean(null)")]
     [InlineData("toBoolean([])")]
-    [InlineData("infinity | toBoolean")]
-    [InlineData("toBoolean(nan)")]
     [InlineData("toNumber('12', 1)")]
     [InlineData("count | toString('D')")]
     [InlineData("toBoolean(true, false)")]

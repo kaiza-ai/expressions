@@ -5,25 +5,26 @@ namespace Kaiza.Expressions.Tests;
 public sealed class ExpressionEvaluatorTests
 {
     private readonly ExpressionEvaluator _evaluator = new();
-    private readonly IReadOnlyDictionary<string, object?> _context = new Dictionary<string, object?>
+    private readonly IReadOnlyDictionary<string, Value> _context = new Dictionary<string, Value>
     {
-        ["val"] = 100,
-        ["rate"] = 2.5,
-        ["label"] = "ready",
-        ["empty"] = null
+        ["val"] = Value.From(100),
+        ["rate"] = Value.From(2.5),
+        ["label"] = Value.From("ready"),
+        ["empty"] = Value.Null
     };
 
     [Theory]
     [InlineData("val + 100", 200)]
     [InlineData("val + 2 * 3", 106)]
     [InlineData("(val + 2) * 3", 306)]
-    [InlineData("20 / 5 / 2", 2)]
+    [InlineData("20 / 5 / 2", 2, true)]
     [InlineData("20 - 5 - 2", 13)]
     [InlineData("-(+2 + 3) * 2", -10)]
-    [InlineData(" rate + .5 ", 3)]
-    public void EvaluatesArithmetic(string expression, int expected)
+    [InlineData(" rate + .5 ", 3, true)]
+    public void EvaluatesArithmetic(string expression, int expected, bool decimalResult = false)
     {
-        Assert.Equal((decimal)expected, Assert.IsType<decimal>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
+        Value expectedValue = decimalResult ? Value.From((decimal)expected) : Value.From(expected);
+        Assert.Equal(expectedValue, _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -39,15 +40,15 @@ public sealed class ExpressionEvaluatorTests
     [InlineData("true == false", false)]
     public void EvaluatesComparisons(string expression, bool expected)
     {
-        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(expected, Assert.IsType<Value.BooleanValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Fact]
     public void ReturnsUnmodifiedContextValues()
     {
-        Assert.Equal(100, Assert.IsType<int>(_evaluator.Evaluate("val", _context, TestContext.Current.CancellationToken)));
-        Assert.Equal("ready", _evaluator.Evaluate("label", _context, TestContext.Current.CancellationToken));
-        Assert.Null(_evaluator.Evaluate("empty", _context, TestContext.Current.CancellationToken));
+        Assert.Equal(100, Assert.IsType<Value.IntegerValue>(_evaluator.Evaluate("val", _context, TestContext.Current.CancellationToken)).Data);
+        Assert.Equal(Value.From("ready"), _evaluator.Evaluate("label", _context, TestContext.Current.CancellationToken));
+        Assert.Same(Value.Null, _evaluator.Evaluate("empty", _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]

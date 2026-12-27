@@ -5,11 +5,11 @@ namespace Kaiza.Expressions.Tests;
 public sealed class LogicalOperatorTests
 {
     private readonly ExpressionEvaluator _evaluator = new();
-    private readonly IReadOnlyDictionary<string, object?> _context = new Dictionary<string, object?>
+    private readonly IReadOnlyDictionary<string, Value> _context = new Dictionary<string, Value>
     {
-        ["val"] = 125,
-        ["enabled"] = true,
-        ["label"] = "ready"
+        ["val"] = Value.From(125),
+        ["enabled"] = Value.From(true),
+        ["label"] = Value.From("ready")
     };
 
     [Theory]
@@ -25,7 +25,7 @@ public sealed class LogicalOperatorTests
     [InlineData("val != 125 || label | len == 5", true)]
     public void AppliesLogicalOperatorPrecedence(string expression, bool expected)
     {
-        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(expected, Assert.IsType<Value.BooleanValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Theory]
@@ -34,7 +34,7 @@ public sealed class LogicalOperatorTests
     [InlineData("false && 1 || true", true)]
     public void SkipsTheRightOperandWhenTheLeftDeterminesTheResult(string expression, bool expected)
     {
-        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(expected, Assert.IsType<Value.BooleanValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Theory]
@@ -48,10 +48,10 @@ public sealed class LogicalOperatorTests
         _evaluator.RegisterFunction("check", (input, _) =>
         {
             calls++;
-            return !Assert.IsType<bool>(input);
+            return Value.From(!Assert.IsType<Value.BooleanValue>(input).Data);
         });
 
-        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(expected, Assert.IsType<Value.BooleanValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data);
         Assert.Equal(expectedCalls, calls);
     }
 

@@ -1,4 +1,4 @@
-using System.Collections;
+using System.Collections.Immutable;
 
 namespace Kaiza.Expressions.Functions;
 
@@ -15,56 +15,50 @@ internal static class CollectionFunctions
         evaluator.RegisterBudgetedFunction("average", Average);
     }
 
-    private static object Count(object? input, IReadOnlyList<object?> arguments) =>
-        RequireList("count", input, arguments).Count;
+    private static Value Count(Value input, IReadOnlyList<Value> arguments) =>
+        Value.From(RequireArray("count", input, arguments).Length);
 
-    private static object? First(object? input, IReadOnlyList<object?> arguments) =>
+    private static Value First(Value input, IReadOnlyList<Value> arguments) =>
         GetEndpoint("first", input, arguments, fromEnd: false);
 
-    private static object? Last(object? input, IReadOnlyList<object?> arguments) =>
+    private static Value Last(Value input, IReadOnlyList<Value> arguments) =>
         GetEndpoint("last", input, arguments, fromEnd: true);
 
-    private static object Sum(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget) =>
-        GetNumbers("sum", input, arguments, budget).Sum();
+    private static Value Sum(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
+        Value.From(GetNumbers("sum", input, arguments, budget).Sum());
 
-    private static object Min(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget) =>
-        GetNumbers("min", input, arguments, budget).Min();
+    private static Value Min(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
+        Value.From(GetNumbers("min", input, arguments, budget).Min());
 
-    private static object Max(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget) =>
-        GetNumbers("max", input, arguments, budget).Max();
+    private static Value Max(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
+        Value.From(GetNumbers("max", input, arguments, budget).Max());
 
-    private static object Average(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget) =>
-        GetNumbers("average", input, arguments, budget).Average();
+    private static Value Average(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
+        Value.From(GetNumbers("average", input, arguments, budget).Average());
 
-    private static IEnumerable<decimal> GetNumbers(string name, object? input, IReadOnlyList<object?> arguments,
+    private static IEnumerable<decimal> GetNumbers(string name, Value input, IReadOnlyList<Value> arguments,
         EvaluationBudget budget)
     {
-        foreach (object? item in RequireList(name, input, arguments))
+        foreach (Value item in RequireArray(name, input, arguments))
         {
             budget.ChargeSteps();
-            yield return ExpressionNumbers.RequireNumber(item);
+            yield return ValueOperations.RequireNumber(item);
         }
     }
 
-    private static object? GetEndpoint(
-        string name, object? input, IReadOnlyList<object?> arguments, bool fromEnd)
+    private static Value GetEndpoint(
+        string name, Value input, IReadOnlyList<Value> arguments, bool fromEnd)
     {
-        IList list = RequireList(name, input, arguments);
-        int count = list.Count;
-        if (count == 0)
+        ImmutableArray<Value> items = RequireArray(name, input, arguments);
+        if (items.IsEmpty)
             throw new InvalidOperationException($"{name} requires at least one item.");
 
-        int index = fromEnd ? count - 1 : 0;
-        return list is Array array ? array.GetValue(array.GetLowerBound(0) + index) : list[index];
+        return fromEnd ? items[^1] : items[0];
     }
 
-    private static IList RequireList(string name, object? input, IReadOnlyList<object?> arguments)
+    private static ImmutableArray<Value> RequireArray(string name, Value input, IReadOnlyList<Value> arguments)
     {
-        if (arguments.Count != 0)
-            throw new InvalidOperationException($"{name} takes no additional arguments.");
-        if (input is not IList list || input is Array { Rank: not 1 })
-            throw new InvalidOperationException($"{name} requires a one-dimensional array or list.");
-
-        return list;
+        FunctionArguments.RequireCount(name, arguments, 0);
+        return FunctionArguments.Require<Value.ArrayValue>(name, input, "an array").Data;
     }
 }

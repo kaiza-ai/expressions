@@ -6,11 +6,11 @@ namespace Kaiza.Expressions.Tests;
 public sealed class StringFunctionTests
 {
     private readonly ExpressionEvaluator _evaluator = new();
-    private readonly IReadOnlyDictionary<string, object?> _context = new Dictionary<string, object?>
+    private readonly IReadOnlyDictionary<string, Value> _context = new Dictionary<string, Value>
     {
-        ["status"] = " \tAPPROVED  ",
-        ["name"] = "old-Old-old",
-        ["replacement"] = " New "
+        ["status"] = Value.From(" \tAPPROVED  "),
+        ["name"] = Value.From("old-Old-old"),
+        ["replacement"] = Value.From(" New ")
     };
 
     [Theory]
@@ -24,7 +24,7 @@ public sealed class StringFunctionTests
     [InlineData("name | replace('old', replacement | trim | lower)", "new-Old-new")]
     public void TransformsStringsInPipelines(string expression, string expected)
     {
-        Assert.Equal(expected, Assert.IsType<string>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(expected, Assert.IsType<Value.StringValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Theory]
@@ -34,7 +34,7 @@ public sealed class StringFunctionTests
     [InlineData("status | trim | lower | contains('approved') && name | contains('Old')", true)]
     public void ChecksForAnOrdinalSubstring(string expression, bool expected)
     {
-        Assert.Equal(expected, Assert.IsType<bool>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(expected, Assert.IsType<Value.BooleanValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Fact]
@@ -44,8 +44,8 @@ public sealed class StringFunctionTests
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
-            Assert.Equal("I", _evaluator.Evaluate("'i' | upper", _context, TestContext.Current.CancellationToken));
-            Assert.Equal("i", _evaluator.Evaluate("'I' | lower", _context, TestContext.Current.CancellationToken));
+            Assert.Equal(Value.From("I"), _evaluator.Evaluate("'i' | upper", _context, TestContext.Current.CancellationToken));
+            Assert.Equal(Value.From("i"), _evaluator.Evaluate("'I' | lower", _context, TestContext.Current.CancellationToken));
         }
         finally
         {

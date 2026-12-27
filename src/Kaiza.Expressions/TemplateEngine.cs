@@ -40,7 +40,7 @@ public sealed class TemplateEngine
     }
 
     /// <summary>Renders a parsed template against a dictionary of bindings.</summary>
-    public string Evaluate(ParsedTemplate template, IReadOnlyDictionary<string, object?> context,
+    public string Evaluate(ParsedTemplate template, IReadOnlyDictionary<string, Value> context,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(template);
@@ -59,7 +59,7 @@ public sealed class TemplateEngine
     }
 
     /// <summary>Renders a template against a dictionary of bindings.</summary>
-    public string Evaluate(string template, IReadOnlyDictionary<string, object?> context,
+    public string Evaluate(string template, IReadOnlyDictionary<string, Value> context,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(template);

@@ -6,13 +6,13 @@ namespace Kaiza.Expressions.Tests;
 public sealed class DateFunctionTests
 {
     private readonly ExpressionEvaluator _evaluator = new();
-    private readonly IReadOnlyDictionary<string, object?> _context = new Dictionary<string, object?>
+    private readonly IReadOnlyDictionary<string, Value> _context = new Dictionary<string, Value>
     {
-        ["val"] = new DateOnly(2024, 2, 23),
-        ["timestamp"] = new DateTime(2024, 12, 31, 13, 45, 0, DateTimeKind.Utc),
-        ["offsetTimestamp"] = new DateTimeOffset(2024, 12, 31, 23, 45, 0, TimeSpan.FromMinutes(330)),
-        ["maxDate"] = DateOnly.MaxValue,
-        ["days"] = 6
+        ["val"] = Value.From(new DateOnly(2024, 2, 23)),
+        ["timestamp"] = Value.From(new DateTime(2024, 12, 31, 13, 45, 0, DateTimeKind.Utc)),
+        ["offsetTimestamp"] = Value.From(new DateTimeOffset(2024, 12, 31, 23, 45, 0, TimeSpan.FromMinutes(330))),
+        ["maxDate"] = Value.From(DateOnly.MaxValue),
+        ["days"] = Value.From(6)
     };
 
     [Theory]
@@ -24,7 +24,7 @@ public sealed class DateFunctionTests
     [InlineData("'31.12.2024' | parseDate('dd.MM.yyyy') | addDays(1) | formatDate('yyyy-MM-dd')", "2025-01-01")]
     public void AppliesDateFunctionsInPipelines(string expression, string expected)
     {
-        Assert.Equal(expected, Assert.IsType<string>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(expected, Assert.IsType<Value.StringValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Theory]
@@ -32,7 +32,7 @@ public sealed class DateFunctionTests
     [InlineData("'2024-02-29T13:45:00+05:30' | parseDate()", 13, 330)]
     public void PreservesExplicitOffsetsAndAssumesUtcOtherwise(string expression, int hour, int offsetMinutes)
     {
-        DateTimeOffset date = Assert.IsType<DateTimeOffset>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
+        DateTimeOffset date = Assert.IsType<Value.DateTimeValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data;
 
         Assert.Equal(new DateOnly(2024, 2, 29), DateOnly.FromDateTime(date.DateTime));
         Assert.Equal(hour, date.Hour);
@@ -40,15 +40,15 @@ public sealed class DateFunctionTests
     }
 
     [Fact]
-    public void PreservesTheDateTypeAndKindWhenAddingDays()
+    public void PreservesTheOffsetWhenAddingDays()
     {
-        Assert.Equal(new DateOnly(2024, 2, 24),
-            Assert.IsType<DateOnly>(_evaluator.Evaluate("val | addDays(1)", _context, TestContext.Current.CancellationToken)));
-        DateTime timestamp = Assert.IsType<DateTime>(_evaluator.Evaluate("timestamp | addDays(1)", _context, TestContext.Current.CancellationToken));
-        Assert.Equal(new DateTime(2025, 1, 1, 13, 45, 0, DateTimeKind.Utc), timestamp);
-        Assert.Equal(DateTimeKind.Utc, timestamp.Kind);
-        DateTimeOffset offsetTimestamp = Assert.IsType<DateTimeOffset>(
-            _evaluator.Evaluate("offsetTimestamp | addDays(0)", _context, TestContext.Current.CancellationToken));
+        Assert.Equal(Value.From(new DateOnly(2024, 2, 24)),
+            _evaluator.Evaluate("val | addDays(1)", _context, TestContext.Current.CancellationToken));
+        DateTimeOffset timestamp = Assert.IsType<Value.DateTimeValue>(_evaluator.Evaluate("timestamp | addDays(1)", _context, TestContext.Current.CancellationToken)).Data;
+        Assert.Equal(new DateTimeOffset(2025, 1, 1, 13, 45, 0, TimeSpan.Zero), timestamp);
+        Assert.Equal(TimeSpan.Zero, timestamp.Offset);
+        DateTimeOffset offsetTimestamp = Assert.IsType<Value.DateTimeValue>(
+            _evaluator.Evaluate("offsetTimestamp | addDays(0)", _context, TestContext.Current.CancellationToken)).Data;
         Assert.Equal(TimeSpan.FromMinutes(330), offsetTimestamp.Offset);
     }
 
@@ -59,7 +59,7 @@ public sealed class DateFunctionTests
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
-            Assert.Equal("29 February", _evaluator.Evaluate(
+            Assert.Equal(Value.From("29 February"), _evaluator.Evaluate(
                 "'February 29, 2024' | parseDate | formatDate('dd MMMM')", _context, TestContext.Current.CancellationToken));
         }
         finally

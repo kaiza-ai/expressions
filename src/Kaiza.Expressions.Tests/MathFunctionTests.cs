@@ -6,12 +6,12 @@ namespace Kaiza.Expressions.Tests;
 public sealed class MathFunctionTests
 {
     private readonly ExpressionEvaluator _evaluator = new();
-    private readonly IReadOnlyDictionary<string, object?> _context = new Dictionary<string, object?>
+    private readonly IReadOnlyDictionary<string, Value> _context = new Dictionary<string, Value>
     {
-        ["val"] = -12.346m,
-        ["places"] = 1,
-        ["count"] = -7,
-        ["rate"] = 3.4
+        ["val"] = Value.From(-12.346m),
+        ["places"] = Value.From(1),
+        ["count"] = Value.From(-7),
+        ["rate"] = Value.From(3.4)
     };
 
     [Theory]
@@ -37,7 +37,7 @@ public sealed class MathFunctionTests
     [InlineData("val | abs | round(2) | ceil", "13")]
     public void EvaluatesMathFunctionsInPipelines(string expression, string expected)
     {
-        decimal result = Assert.IsType<decimal>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
+        decimal result = Assert.IsType<Value.DecimalValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data;
 
         Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), result);
     }

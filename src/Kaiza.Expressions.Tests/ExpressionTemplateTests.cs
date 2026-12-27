@@ -7,12 +7,12 @@ public sealed class ExpressionTemplateTests
 {
     private readonly ExpressionEvaluator _evaluator = new();
     private readonly TemplateEngine _templates;
-    private readonly IReadOnlyDictionary<string, object?> _context = new Dictionary<string, object?>
+    private readonly IReadOnlyDictionary<string, Value> _context = new Dictionary<string, Value>
     {
-        ["name"] = "Sam",
-        ["val"] = 4,
-        ["optional"] = null,
-        ["placeholderText"] = "{{ name }}"
+        ["name"] = Value.From("Sam"),
+        ["val"] = Value.From(4),
+        ["optional"] = Value.Null,
+        ["placeholderText"] = Value.From("{{ name }}")
     };
 
     public ExpressionTemplateTests()
@@ -56,7 +56,8 @@ public sealed class ExpressionTemplateTests
     [Fact]
     public void UsesFunctionsRegisteredOnTheSameEvaluator()
     {
-        _evaluator.RegisterFunction("greet", (input, arguments) => $"{arguments[0]} {input}");
+        _evaluator.RegisterFunction("greet", (input, arguments) =>
+            Value.From($"{((Value.StringValue)arguments[0]).Data} {((Value.StringValue)input).Data}"));
 
         Assert.Equal("Welcome Sam!", _templates.Evaluate("{{ greet(name, 'Welcome') }}!", _context, TestContext.Current.CancellationToken));
     }
@@ -124,19 +125,19 @@ public sealed class ExpressionTemplateTests
     [Fact]
     public void EvaluatesElifConditionsInOrderAndStopsAfterTheFirstMatch()
     {
-        var checkedValues = new List<decimal>();
+        var checkedValues = new List<long>();
         _evaluator.RegisterFunction("check", (input, _) =>
         {
-            decimal value = Assert.IsType<decimal>(input);
+            long value = Assert.IsType<Value.IntegerValue>(input).Data;
             checkedValues.Add(value);
-            return value >= 2;
+            return Value.From(value >= 2);
         });
         const string template =
             "{% if check(1) %}{{ missing }}{% elif check(2) %}matched" +
             "{% elif check(3) %}{{ missing }}{% else %}{{ missing }}{% endif %}";
 
         Assert.Equal("matched", _templates.Evaluate(template, _context, TestContext.Current.CancellationToken));
-        Assert.Equal(new[] { 1m, 2m }, checkedValues);
+        Assert.Equal(new[] { 1L, 2L }, checkedValues);
     }
 
     [Fact]
@@ -146,7 +147,7 @@ public sealed class ExpressionTemplateTests
         _evaluator.RegisterFunction("check", (input, _) =>
         {
             calls++;
-            return Assert.IsType<bool>(input);
+            return Assert.IsType<Value.BooleanValue>(input);
         });
         const string template =
             "{% if check(false) %}{{ missing }}{% if check(true) %}A{% else %}B{% endif %}" +

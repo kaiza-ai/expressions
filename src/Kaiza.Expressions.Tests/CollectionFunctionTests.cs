@@ -6,18 +6,17 @@ namespace Kaiza.Expressions.Tests;
 public sealed class CollectionFunctionTests
 {
     private readonly ExpressionEvaluator _evaluator = new();
-    private readonly IReadOnlyDictionary<string, object?> _context = new Dictionary<string, object?>
+    private readonly IReadOnlyDictionary<string, Value> _context = new Dictionary<string, Value>
     {
-        ["numbers"] = new[] { 10, 20, 30 },
-        ["amounts"] = new List<decimal> { -2.5m, 4m },
-        ["mixedNumbers"] = new object[] { 2.5d, 3L, -1.5m },
-        ["mixedValues"] = new object[] { 1, true },
-        ["items"] = new List<string> { "first item", "last item" },
-        ["nullableItems"] = new List<string?> { null, "middle", null },
-        ["emptyArray"] = Array.Empty<int>(),
-        ["emptyList"] = new List<string>(),
-        ["emptyNumbers"] = new List<decimal>(),
-        ["rectangular"] = new int[2, 2]
+        ["numbers"] = Value.From(new[] { 10, 20, 30 }),
+        ["amounts"] = Value.From(new List<decimal> { -2.5m, 4m }),
+        ["mixedNumbers"] = Value.From(new object[] { 2.5d, 3L, -1.5m }),
+        ["mixedValues"] = Value.From(new object[] { 1, true }),
+        ["items"] = Value.From(new List<string> { "first item", "last item" }),
+        ["nullableItems"] = Value.From(new List<string?> { null, "middle", null }),
+        ["emptyArray"] = Value.From(Array.Empty<int>()),
+        ["emptyList"] = Value.From(new List<string>()),
+        ["emptyNumbers"] = Value.From(new List<decimal>()),
     };
 
     [Theory]
@@ -33,7 +32,7 @@ public sealed class CollectionFunctionTests
     [InlineData("count(emptyList)", 0)]
     public void ReturnsCountsAndPreservesNumericElementTypes(string expression, int expected)
     {
-        Assert.Equal(expected, Assert.IsType<int>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(expected, Assert.IsType<Value.IntegerValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Theory]
@@ -45,7 +44,7 @@ public sealed class CollectionFunctionTests
     [InlineData("upper(last(items))", "LAST ITEM")]
     public void ReturnsListElementsAndSupportsChaining(string expression, string expected)
     {
-        Assert.Equal(expected, Assert.IsType<string>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(expected, Assert.IsType<Value.StringValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Theory]
@@ -53,7 +52,7 @@ public sealed class CollectionFunctionTests
     [InlineData("nullableItems | last")]
     public void ReturnsNullElements(string expression)
     {
-        Assert.Null(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
+        Assert.Same(Value.Null, _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -68,7 +67,6 @@ public sealed class CollectionFunctionTests
 
     [Theory]
     [InlineData("count(null)")]
-    [InlineData("rectangular | count")]
     [InlineData("'text' | first")]
     [InlineData("last(42)")]
     [InlineData("numbers | count(1)")]
@@ -94,7 +92,7 @@ public sealed class CollectionFunctionTests
     [InlineData("sum(emptyNumbers)", "0")]
     public void AggregatesNumericCollectionsAsDecimals(string expression, string expected)
     {
-        decimal result = Assert.IsType<decimal>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
+        decimal result = Assert.IsType<Value.DecimalValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data;
 
         Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), result);
     }
@@ -117,7 +115,6 @@ public sealed class CollectionFunctionTests
     [InlineData("max(nullableItems)")]
     [InlineData("average(mixedValues)")]
     [InlineData("sum(null)")]
-    [InlineData("rectangular | max")]
     [InlineData("numbers | average(1)")]
     public void RejectsInvalidAggregateInputsAndExtraArguments(string expression)
     {

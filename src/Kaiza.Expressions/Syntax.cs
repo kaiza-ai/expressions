@@ -2,7 +2,7 @@ namespace Kaiza.Expressions;
 
 internal abstract record ExpressionNode;
 
-internal sealed record LiteralNode(object? Value) : ExpressionNode;
+internal sealed record LiteralNode(Value Value) : ExpressionNode;
 
 internal sealed record ArrayLiteralNode(IReadOnlyList<ExpressionNode> Elements) : ExpressionNode;
 

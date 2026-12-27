@@ -7,7 +7,7 @@ public sealed class ParsedEvaluationTests
     private readonly ExpressionEvaluator _evaluator = new();
     private readonly TemplateEngine _templates;
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
-    private static readonly IReadOnlyDictionary<string, object?> EmptyContext = new Dictionary<string, object?>();
+    private static readonly IReadOnlyDictionary<string, Value> EmptyContext = new Dictionary<string, Value>();
 
     public ParsedEvaluationTests()
     {
@@ -18,12 +18,12 @@ public sealed class ParsedEvaluationTests
     public void ReusesAnExpressionWithDifferentContexts()
     {
         ParsedExpression expression = _evaluator.ParseExpression("val + 1", Cancellation);
-        var first = new Dictionary<string, object?> { ["val"] = 4 };
-        var second = new Dictionary<string, object?> { ["val"] = 9 };
+        var first = new Dictionary<string, Value> { ["val"] = Value.From(4) };
+        var second = new Dictionary<string, Value> { ["val"] = Value.From(9) };
 
-        Assert.Equal(5m, _evaluator.EvaluateParsedExpression(expression, first, Cancellation));
-        Assert.Equal(10m, _evaluator.EvaluateParsedExpression(expression, second, Cancellation));
-        Assert.Equal(5m, _evaluator.EvaluateParsedExpression(expression, first, Cancellation));
+        Assert.Equal(Value.From(5), _evaluator.EvaluateParsedExpression(expression, first, Cancellation));
+        Assert.Equal(Value.From(10), _evaluator.EvaluateParsedExpression(expression, second, Cancellation));
+        Assert.Equal(Value.From(5), _evaluator.EvaluateParsedExpression(expression, first, Cancellation));
     }
 
     [Fact]
@@ -33,9 +33,9 @@ public sealed class ParsedEvaluationTests
             "{{ loop.index }}={{item}}{% if !loop.last %}, {% endif %}{% else %}empty{% endfor %}" +
             "{% elif waiting %}waiting{% else %}inactive{% endif %}.";
         ParsedTemplate template = _templates.Parse(source, Cancellation);
-        var first = new Dictionary<string, object?> { ["name"] = "Sam", ["active"] = true, ["items"] = new[] { 4, 5 } };
-        var second = new Dictionary<string, object?> { ["name"] = "Lee", ["active"] = true, ["items"] = Array.Empty<int>() };
-        var third = new Dictionary<string, object?> { ["name"] = "Jo", ["active"] = false, ["waiting"] = true };
+        var first = new Dictionary<string, Value> { ["name"] = Value.From("Sam"), ["active"] = Value.From(true), ["items"] = Value.From(new[] { 4, 5 }) };
+        var second = new Dictionary<string, Value> { ["name"] = Value.From("Lee"), ["active"] = Value.From(true), ["items"] = Value.From(Array.Empty<int>()) };
+        var third = new Dictionary<string, Value> { ["name"] = Value.From("Jo"), ["active"] = Value.From(false), ["waiting"] = Value.From(true) };
 
         Assert.Equal("Sam: 1=4, 2=5.", _templates.Evaluate(template, first, Cancellation));
         Assert.Equal("Lee: empty.", _templates.Evaluate(template, second, Cancellation));
@@ -52,31 +52,32 @@ public sealed class ParsedEvaluationTests
         _evaluator.RegisterFunction("adjust", (value, _) =>
         {
             calls++;
-            return Assert.IsType<decimal>(value) + 1;
+            return Value.From(Assert.IsType<Value.IntegerValue>(value).Data + 1);
         });
 
         Assert.Equal(0, calls);
-        Assert.Equal(6m, _evaluator.EvaluateParsedExpression(expression, EmptyContext, Cancellation));
+        Assert.Equal(Value.From(6), _evaluator.EvaluateParsedExpression(expression, EmptyContext, Cancellation));
         Assert.Equal("6", _templates.Evaluate(template, EmptyContext, Cancellation));
         Assert.Equal(2, calls);
 
         var other = new ExpressionEvaluator();
         var otherTemplates = new TemplateEngine(other);
-        other.RegisterFunction("adjust", (value, _) => Assert.IsType<decimal>(value) * 2);
-        Assert.Equal(10m, other.EvaluateParsedExpression(expression, EmptyContext, Cancellation));
+        other.RegisterFunction("adjust", (value, _) => Value.From(Assert.IsType<Value.IntegerValue>(value).Data * 2));
+        Assert.Equal(Value.From(10), other.EvaluateParsedExpression(expression, EmptyContext, Cancellation));
         Assert.Equal("10", otherTemplates.Evaluate(template, EmptyContext, Cancellation));
     }
 
     [Fact]
-    public void CreatesFreshArrayValuesFromReusedSyntax()
+    public void KeepsPreviousArrayResultsWhenReusingSyntax()
     {
         ParsedExpression expression = _evaluator.ParseExpression("[1, 2]", Cancellation);
 
-        object?[] first = Assert.IsType<object?[]>(_evaluator.EvaluateParsedExpression(expression, EmptyContext, Cancellation));
-        first[0] = 9m;
+        var first = Assert.IsType<Value.ArrayValue>(_evaluator.EvaluateParsedExpression(expression, EmptyContext, Cancellation)).Data;
+        var updated = first.SetItem(0, Value.From(9));
 
-        object?[] second = Assert.IsType<object?[]>(_evaluator.EvaluateParsedExpression(expression, EmptyContext, Cancellation));
-        Assert.Equal(new object?[] { 1m, 2m }, second);
+        var second = Assert.IsType<Value.ArrayValue>(_evaluator.EvaluateParsedExpression(expression, EmptyContext, Cancellation)).Data;
+        Assert.Equal(new Value[] { Value.From(1), Value.From(2) }, second);
+        Assert.Equal(Value.From(9), updated[0]);
     }
 
     [Fact]
@@ -99,12 +100,12 @@ public sealed class ParsedEvaluationTests
         var limitedTemplates = new TemplateEngine(limited);
         ParsedExpression expression = limited.ParseExpression("val + 1", Cancellation);
         ParsedTemplate template = limitedTemplates.Parse("{% for item in items %}{{ item }}{% endfor %}", Cancellation);
-        var first = new Dictionary<string, object?> { ["val"] = 1, ["items"] = new[] { 4 } };
-        var second = new Dictionary<string, object?> { ["val"] = 2, ["items"] = new[] { 9 } };
-        var tooMany = new Dictionary<string, object?> { ["items"] = new[] { 1, 2 } };
+        var first = new Dictionary<string, Value> { ["val"] = Value.From(1), ["items"] = Value.From(new[] { 4 }) };
+        var second = new Dictionary<string, Value> { ["val"] = Value.From(2), ["items"] = Value.From(new[] { 9 }) };
+        var tooMany = new Dictionary<string, Value> { ["items"] = Value.From(new[] { 1, 2 }) };
 
-        Assert.Equal(2m, limited.EvaluateParsedExpression(expression, first, Cancellation));
-        Assert.Equal(3m, limited.EvaluateParsedExpression(expression, second, Cancellation));
+        Assert.Equal(Value.From(2), limited.EvaluateParsedExpression(expression, first, Cancellation));
+        Assert.Equal(Value.From(3), limited.EvaluateParsedExpression(expression, second, Cancellation));
         Assert.Equal("4", limitedTemplates.Evaluate(template, first, Cancellation));
         var error = Assert.Throws<EvaluationLimitExceededException>(
             () => limitedTemplates.Evaluate(template, tooMany, Cancellation));
@@ -154,7 +155,7 @@ public sealed class ParsedEvaluationTests
 
         Parallel.For(0, 10, new ParallelOptions { CancellationToken = Cancellation }, iteration =>
         {
-            var context = new Dictionary<string, object?> { ["name"] = "item", ["items"] = new[] { iteration } };
+            var context = new Dictionary<string, Value> { ["name"] = Value.From("item"), ["items"] = Value.From(new[] { iteration }) };
 
             Assert.Equal($"item={iteration}", _templates.Evaluate(template, context, Cancellation));
         });
