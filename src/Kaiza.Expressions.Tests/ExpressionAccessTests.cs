@@ -29,9 +29,9 @@ public sealed class ExpressionAccessTests
     [InlineData("first([[1, 2]])[[0][0] + 1]", 2)]
     public void EvaluatesParsedAccessWithExistingPrecedence(string expression, int expected)
     {
-        ParsedExpression parsed = _evaluator.ParseExpression(expression, Cancellation);
+        ParsedExpression parsed = _evaluator.Parse(expression, Cancellation);
 
-        Assert.Equal(Value.From(expected), _evaluator.EvaluateParsedExpression(parsed, _context, Cancellation));
+        Assert.Equal(Value.From(expected), _evaluator.Evaluate(parsed, _context, Cancellation));
     }
 
     [Fact]

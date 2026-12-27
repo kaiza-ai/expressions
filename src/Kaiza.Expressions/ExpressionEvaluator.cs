@@ -75,7 +75,7 @@ public sealed class ExpressionEvaluator
 
     /// <summary>Checks expression syntax without resolving names or invoking functions.</summary>
     /// <returns>An empty list when the expression passes validation.</returns>
-    public IReadOnlyList<ValidationDiagnostic> ValidateExpression(string expression,
+    public IReadOnlyList<ValidationDiagnostic> Validate(string expression,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(expression);
@@ -84,7 +84,7 @@ public sealed class ExpressionEvaluator
 
     /// <summary>Parses expression syntax for repeated evaluation without resolving names or invoking functions.</summary>
     /// <exception cref="FormatException">The expression has invalid syntax.</exception>
-    public ParsedExpression ParseExpression(string expression, CancellationToken cancellationToken = default)
+    public ParsedExpression Parse(string expression, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(expression);
 
@@ -95,15 +95,15 @@ public sealed class ExpressionEvaluator
     }
 
     /// <summary>Evaluates parsed syntax against a dictionary of bindings.</summary>
-    public Value EvaluateParsedExpression(ParsedExpression expression, IReadOnlyDictionary<string, Value> context,
+    public Value Evaluate(ParsedExpression expression, IReadOnlyDictionary<string, Value> context,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(expression);
-        return EvaluateParsedExpression(expression, Context.AdaptDictionary(context), cancellationToken);
+        return Evaluate(expression, Context.AdaptDictionary(context), cancellationToken);
     }
 
     /// <summary>Evaluates parsed syntax using this evaluator's functions and limits.</summary>
-    public Value EvaluateParsedExpression(ParsedExpression expression, IReadOnlyContext context,
+    public Value Evaluate(ParsedExpression expression, IReadOnlyContext context,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(expression);

@@ -17,11 +17,11 @@ public sealed class DateLiteralTests
     [InlineData("@'2024-02-29T09:30-04:00'", "2024-02-29T09:30:00.0000000-04:00")]
     public void EvaluatesDatesAndPreservesExplicitOffsets(string expression, string expected)
     {
-        Assert.Empty(_evaluator.ValidateExpression(expression, Cancellation));
-        ParsedExpression parsed = _evaluator.ParseExpression(expression, Cancellation);
+        Assert.Empty(_evaluator.Validate(expression, Cancellation));
+        ParsedExpression parsed = _evaluator.Parse(expression, Cancellation);
 
         AssertDate(expected, _evaluator.Evaluate(expression, Context, Cancellation));
-        AssertDate(expected, _evaluator.EvaluateParsedExpression(parsed, Context, Cancellation));
+        AssertDate(expected, _evaluator.Evaluate(parsed, Context, Cancellation));
     }
 
     [Theory]
@@ -62,11 +62,11 @@ public sealed class DateLiteralTests
     [InlineData("@'2024-02-29")]
     public void RejectsInvalidDateLiteralsDuringParsing(string expression)
     {
-        ValidationDiagnostic error = Assert.Single(_evaluator.ValidateExpression(expression, Cancellation));
+        ValidationDiagnostic error = Assert.Single(_evaluator.Validate(expression, Cancellation));
 
         Assert.Equal(new SourceSpan(0, expression.Length), error.Span);
         Assert.Contains("date literal", error.Message);
-        Assert.Throws<FormatException>(() => _evaluator.ParseExpression(expression, Cancellation));
+        Assert.Throws<FormatException>(() => _evaluator.Parse(expression, Cancellation));
         Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, Context, Cancellation));
     }
 

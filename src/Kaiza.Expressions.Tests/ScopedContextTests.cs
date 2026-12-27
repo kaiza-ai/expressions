@@ -129,9 +129,9 @@ public sealed class ScopedContextTests
             "{% for name in names %}{{ name }} {% endfor %}{{ name }}{% endif %}";
         var templates = new TemplateEngine(_evaluator);
 
-        ParsedExpression parsedExpression = _evaluator.ParseExpression(expression, Cancellation);
+        ParsedExpression parsedExpression = _evaluator.Parse(expression, Cancellation);
         ParsedTemplate parsedTemplate = templates.Parse(template, Cancellation);
-        Assert.Equal(Value.From("LEE"), _evaluator.EvaluateParsedExpression(parsedExpression, context, Cancellation));
+        Assert.Equal(Value.From("LEE"), _evaluator.Evaluate(parsedExpression, context, Cancellation));
         Assert.Equal("LEE sam lee outside", templates.Evaluate(template, context, Cancellation));
         Assert.Equal("LEE sam lee outside", templates.Evaluate(parsedTemplate, context, Cancellation));
         Assert.False(child.Remove("name"));
@@ -143,7 +143,7 @@ public sealed class ScopedContextTests
         var root = new Context();
         root.Set("offset", Value.From(100));
         var templates = new TemplateEngine(_evaluator);
-        ParsedExpression expression = _evaluator.ParseExpression("offset + localValue", Cancellation);
+        ParsedExpression expression = _evaluator.Parse("offset + localValue", Cancellation);
         ParsedTemplate template = templates.Parse("{{ offset + localValue }}", Cancellation);
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         CancellationToken cancellation = Cancellation;
@@ -152,7 +152,7 @@ public sealed class ScopedContextTests
             await start.Task.WaitAsync(cancellation);
             IContext child = root.CreateScope();
             child.Set("localValue", Value.From(index));
-            Assert.Equal(Value.From(100L + index), _evaluator.EvaluateParsedExpression(expression, child, cancellation));
+            Assert.Equal(Value.From(100L + index), _evaluator.Evaluate(expression, child, cancellation));
             Assert.Equal((100 + index).ToString(CultureInfo.InvariantCulture),
                 templates.Evaluate(template, child, cancellation));
         }, cancellation)).ToArray();
@@ -171,9 +171,9 @@ public sealed class ScopedContextTests
         var templates = new TemplateEngine(_evaluator);
 
         Assert.Equal(Value.From("Lee"), _evaluator.Evaluate("name", values, Cancellation));
-        ParsedExpression parsedExpression = _evaluator.ParseExpression("name", Cancellation);
+        ParsedExpression parsedExpression = _evaluator.Parse("name", Cancellation);
         ParsedTemplate parsedTemplate = templates.Parse("{{ name }}", Cancellation);
-        Assert.Equal(Value.From("Lee"), _evaluator.EvaluateParsedExpression(parsedExpression, values, Cancellation));
+        Assert.Equal(Value.From("Lee"), _evaluator.Evaluate(parsedExpression, values, Cancellation));
         Assert.Equal("Lee", templates.Evaluate("{{ name }}", values, Cancellation));
         Assert.Equal("Lee", templates.Evaluate(parsedTemplate, values, Cancellation));
         Assert.Equal(Value.From("Sam"), _evaluator.Evaluate("Name", root, Cancellation));

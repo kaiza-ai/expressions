@@ -22,10 +22,10 @@ public sealed class ObjectLiteralTests
             ["order items"] = new[] { new Dictionary<string, int> { ["quantity"] = 5 } },
             ["note"] = null
         });
-        ParsedExpression parsed = _evaluator.ParseExpression(expression, Cancellation);
+        ParsedExpression parsed = _evaluator.Parse(expression, Cancellation);
 
         Assert.Equal(expected, _evaluator.Evaluate(expression, Context, Cancellation));
-        Assert.Equal(expected, _evaluator.EvaluateParsedExpression(parsed, Context, Cancellation));
+        Assert.Equal(expected, _evaluator.Evaluate(parsed, Context, Cancellation));
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class ObjectLiteralTests
     [InlineData("{\"a'b\": 1, 'a\\'b': 2}", 11, 6)]
     public void ReportsMalformedObjectLiteralSpans(string expression, int start, int length)
     {
-        ValidationDiagnostic diagnostic = Assert.Single(_evaluator.ValidateExpression(expression, Cancellation));
+        ValidationDiagnostic diagnostic = Assert.Single(_evaluator.Validate(expression, Cancellation));
 
         Assert.Equal(new SourceSpan(start, length), diagnostic.Span);
         Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, Context, Cancellation));

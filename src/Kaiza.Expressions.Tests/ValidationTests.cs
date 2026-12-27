@@ -23,7 +23,7 @@ public sealed class ValidationTests
     [InlineData("'unfinished", 0, 11, 1, 1)]
     public void ReturnsExpressionDiagnosticLocations(string expression, int start, int length, int line, int column)
     {
-        ValidationDiagnostic diagnostic = Assert.Single(_evaluator.ValidateExpression(expression, TestCancellation));
+        ValidationDiagnostic diagnostic = Assert.Single(_evaluator.Validate(expression, TestCancellation));
 
         Assert.Equal(new SourceSpan(start, length), diagnostic.Span);
         Assert.Equal(line, diagnostic.Line);
@@ -117,7 +117,7 @@ public sealed class ValidationTests
             "{% elif unknown(missing) %}{% for item in sideEffect(missing) %}{{ item.name }}{% endfor %}" +
             "{% else %}{{ sideEffect(missing) }}{% endif %}";
 
-        Assert.Empty(_evaluator.ValidateExpression("missing | sideEffect", TestCancellation));
+        Assert.Empty(_evaluator.Validate("missing | sideEffect", TestCancellation));
         Assert.Empty(_templates.Validate(template, TestCancellation));
         Assert.Empty(_templates.Validate("", TestCancellation));
     }
@@ -128,7 +128,7 @@ public sealed class ValidationTests
         var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxInputLength = 3 });
         var templates = new TemplateEngine(evaluator);
 
-        Assert.Empty(evaluator.ValidateExpression("123", TestCancellation));
+        Assert.Empty(evaluator.Validate("123", TestCancellation));
         Assert.Empty(templates.Validate("abc", TestCancellation));
         ValidationDiagnostic diagnostic = Assert.Single(templates.Validate("a\nbc", TestCancellation));
         Assert.Equal(new SourceSpan(3, 1), diagnostic.Span);
@@ -142,7 +142,7 @@ public sealed class ValidationTests
         using var source = CancellationTokenSource.CreateLinkedTokenSource(TestCancellation);
         source.Cancel();
 
-        Assert.Throws<OperationCanceledException>(() => _evaluator.ValidateExpression("1", source.Token));
+        Assert.Throws<OperationCanceledException>(() => _evaluator.Validate("1", source.Token));
         Assert.Throws<OperationCanceledException>(() => _templates.Validate("{{1}}", source.Token));
     }
 }
