@@ -13,41 +13,39 @@ internal static class StringFunctions
         evaluator.RegisterBudgetedFunction("contains", Contains);
     }
 
-    private static object GetLength(object? input, IReadOnlyList<object?> arguments)
+    private static Value GetLength(Value input, IReadOnlyList<Value> arguments)
     {
-        if (input is not string text || arguments.Count != 0)
-            throw new InvalidOperationException("len requires a string input and no additional arguments.");
-
-        return text.Length;
+        string text = RequireInput("len", input, arguments, 0);
+        return Value.From(text.Length);
     }
 
-    private static object GetSubstring(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget)
+    private static Value GetSubstring(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
     {
-        if (input is not string text || arguments.Count != 2)
-            throw new InvalidOperationException("substr requires a string input, a start index, and a length.");
-
+        string text = RequireInput("substr", input, arguments, 2);
         int start = RequireSubstringIndex(arguments[0], "start");
         int length = RequireSubstringIndex(arguments[1], "length");
         if (start <= text.Length - length)
             budget.ChargeSteps(length);
 
-        return text.Substring(start, length);
+        return Value.From(text.Substring(start, length));
     }
 
-    private static object Trim(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget) =>
-        RequireStringForScan("trim", input, arguments, budget).Trim();
+    private static Value Trim(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
+        Value.From(RequireStringForScan("trim", input, arguments, budget).Trim());
 
-    private static object Upper(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget) =>
-        RequireStringForScan("upper", input, arguments, budget).ToUpperInvariant();
+    private static Value Upper(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
+        Value.From(RequireStringForScan("upper", input, arguments, budget).ToUpperInvariant());
 
-    private static object Lower(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget) =>
-        RequireStringForScan("lower", input, arguments, budget).ToLowerInvariant();
+    private static Value Lower(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
+        Value.From(RequireStringForScan("lower", input, arguments, budget).ToLowerInvariant());
 
-    private static object Replace(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget)
+    private static Value Replace(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
     {
         string text = RequireInput("replace", input, arguments, 2);
-        if (arguments[0] is not string oldValue || oldValue.Length == 0 || arguments[1] is not string newValue)
-            throw new InvalidOperationException("replace requires a non-empty search string and a replacement string.");
+        string oldValue = FunctionArguments.RequireText("replace", arguments[0]);
+        string newValue = FunctionArguments.RequireText("replace", arguments[1]);
+        if (oldValue.Length == 0)
+            throw new InvalidOperationException("replace requires a non-empty search string.");
 
         budget.ChargeSteps((long)text.Length + oldValue.Length + newValue.Length);
         int growth = newValue.Length - oldValue.Length;
@@ -66,20 +64,19 @@ internal static class StringFunctions
             }
         }
 
-        return text.Replace(oldValue, newValue, StringComparison.Ordinal);
+        return Value.From(text.Replace(oldValue, newValue, StringComparison.Ordinal));
     }
 
-    private static object Contains(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget)
+    private static Value Contains(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
     {
         string text = RequireInput("contains", input, arguments, 1);
-        if (arguments[0] is not string value)
-            throw new InvalidOperationException("contains requires a string argument.");
+        string value = FunctionArguments.RequireText("contains", arguments[0]);
 
         budget.ChargeSteps((long)text.Length + value.Length);
-        return text.Contains(value, StringComparison.Ordinal);
+        return Value.From(text.Contains(value, StringComparison.Ordinal));
     }
 
-    private static string RequireStringForScan(string name, object? input, IReadOnlyList<object?> arguments,
+    private static string RequireStringForScan(string name, Value input, IReadOnlyList<Value> arguments,
         EvaluationBudget budget)
     {
         string text = RequireInput(name, input, arguments, 0);
@@ -88,20 +85,15 @@ internal static class StringFunctions
     }
 
     private static string RequireInput(
-        string name, object? input, IReadOnlyList<object?> arguments, int argumentCount)
+        string name, Value input, IReadOnlyList<Value> arguments, int argumentCount)
     {
-        if (input is not string text || arguments.Count != argumentCount)
-        {
-            throw new InvalidOperationException(
-                $"{name} requires a string input and {argumentCount} additional argument(s).");
-        }
-
-        return text;
+        FunctionArguments.RequireCount(name, arguments, argumentCount);
+        return FunctionArguments.RequireText(name, input);
     }
 
-    private static int RequireSubstringIndex(object? argument, string name)
+    private static int RequireSubstringIndex(Value argument, string name)
     {
-        decimal number = ExpressionNumbers.RequireNumber(argument);
+        decimal number = ValueOperations.RequireNumber(argument);
         if (number < 0 || number > int.MaxValue || decimal.Truncate(number) != number)
             throw new InvalidOperationException($"The substr {name} must be a non-negative 32-bit integer.");
 

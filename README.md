@@ -12,19 +12,20 @@ using Kaiza.Expressions;
 
 var evaluator = new ExpressionEvaluator();
 var templates = new TemplateEngine(evaluator);
-var context = new Dictionary<string, object?>
+var context = new Dictionary<string, Value>
 {
-    ["name"] = "Sam",
-    ["val"] = 4,
-    ["order"] = new
+    ["name"] = Value.From("Sam"),
+    ["val"] = Value.From(4),
+    ["order"] = Value.From(new Dictionary<string, object?>
     {
-        customer = new { status = "approved" },
-        items = new[] { new { name = "Notebook", price = 125m } }
-    }
+        ["customer"] = new Dictionary<string, string> { ["status"] = "approved" },
+        ["items"] = new[] { new Dictionary<string, object?> { ["name"] = "Notebook", ["price"] = 125m } }
+    })
 };
 
-object? result = evaluator.Evaluate("order.items[0].price > 100 && val < 10", context);
-// true
+Value result = evaluator.Evaluate("order.items[0].price > 100 && val < 10", context);
+if (result is Value.BooleanValue { Data: true })
+    System.Console.WriteLine("Approved");
 
 string message = templates.Evaluate(
     "Hello {{ name }}\n\nYou are number {{ val + 1 }} in the queue", context);
@@ -33,66 +34,81 @@ string message = templates.Evaluate(
 // You are number 5 in the queue
 ~~~
 
+## Runtime values
+
+Bindings, evaluated expressions, and function inputs and results use `Value`. The nine kinds are Null, Boolean, Integer (`long`), Decimal (`decimal`), String, DateTime (`DateTimeOffset`), Duration (`TimeSpan`), Array, and Object. Use `Value.Null` for an explicit null. Pattern-match on a subtype, such as `Value.StringValue { Data: var text }`, to retrieve the CLR representation. `Kind` is also available for inspection.
+
+- Use `Value.Array` and `Value.Object` to build collections of values. They expose immutable data, with ordinal string keys for objects. Use `Value.From` at the CLR boundary to snapshot string-keyed dictionaries and finite enumerables recursively. For a generic string-keyed dictionary exposed only through a generic interface, use `Value.FromDictionary`.
+- `Value.From` also accepts `JsonElement`, `JsonDocument`, and `JsonNode`. Unsupported CLR types, such as application records and anonymous objects, raise `ArgumentException`. Supply their properties explicitly as a dictionary. Cyclic collections and multidimensional CLR arrays are rejected.
+- Integer conversions use the signed 64-bit range and throw `OverflowException` outside it. Finite `Half`, `float`, and `double` use .NET's conversion to `decimal`, which can round or underflow to zero. Non-finite numbers raise `ArgumentOutOfRangeException`. Finite numbers outside the decimal range raise `OverflowException`.
+- `DateOnly` becomes midnight UTC. A UTC or unspecified `DateTime` becomes a timestamp at offset zero, and a local `DateTime` uses the local offset. A `DateTimeOffset` retains its offset.
+- CLR `Value` equality and hashing are structural and kind-sensitive. Object insertion order does not affect equality. DateTime equality uses the UTC instant. Expression equality additionally compares Integer and Decimal by numeric value, including inside arrays and objects.
+
+### JSON
+
+Serialize with `JsonSerializer.Serialize<Value>(value)` and deserialize with `JsonSerializer.Deserialize<Value>(json)`. The default converter uses JSON objects, arrays, strings, numbers, booleans, and null. A number that can be read as `long` becomes Integer. Other numbers use .NET decimal parsing, which rounds values with excess precision and rejects numbers outside the decimal range. DateTime and Duration write invariant round-trip strings. JSON strings are always read as String values in this mode. A Decimal written as a whole number without a fractional part can come back as Integer. Duplicate object keys raise `JsonException`.
+
+Register the tagged converter on both ends when you need exact kinds, offsets, or duration ticks. It encodes each value as a two-element `[kind, payload]` array, for example `["Decimal",1]`. It tags nested values recursively, including object properties that could otherwise be mistaken for tags.
+
+~~~csharp
+using System.Text.Json;
+
+var options = new JsonSerializerOptions
+{
+    Converters = { new ValueJsonConverter(preserveTypes: true) }
+};
+string json = JsonSerializer.Serialize<Value>(Value.From(1m), options);
+Value restored = JsonSerializer.Deserialize<Value>(json, options)!;
+~~~
+
 ## Expressions
 
 | Feature | Example |
 | --- | --- |
 | Context variables and arithmetic | `val + 100` |
-| Nested dictionary keys and public readable C# properties | `order.customer.status == 'approved'` |
+| Nested object properties | `order.customer.status == 'approved'` |
 | Dictionary indexing with literal or computed string keys | `headers['content-type']` or `headers[key]` |
 | Null-safe access and fallback values | `order.customer?.name ?? 'Guest'` |
-| Zero-based indexing of one-dimensional arrays and `IList` values | `order.items[val - 4].price` |
+| Zero-based array indexing | `order.items[val - 4].price` |
 | Comparisons and Boolean logic | `val >= 1 && !(val >= 10)` |
 | Date comparisons | `order.dueDate < cutoff` |
 | Direct function calls | `len(substr('abcdef', 1, 5))` |
 | Function pipelines | `'abcdef' \| substr(1, 5) \| len` |
 | Array literals and aggregates | `sum([1, 2, 3])` or `[1, 2, 3] \| average` |
 
-- Numeric literals and arithmetic results are decimals. Supported arithmetic operators are binary `+`, `-`, `*`, and `/`, plus unary `+` and `-`.
-- Comparisons use `==`, `!=`, `<`, `<=`, `>`, and `>=`. Ordered comparisons support numbers and compatible date values. String equality is case-sensitive.
+- Whole-number literals use Integer within the signed 64-bit range. Literals with a decimal point or a larger magnitude use Decimal within its range.
+- Integer addition, subtraction, multiplication, and negation use checked `long` arithmetic. Mixed arithmetic promotes to `decimal`, and division always returns Decimal. Arithmetic uses .NET decimal precision and rounding, including for non-terminating quotients. Overflow raises `OverflowException`. Division by zero raises `DivideByZeroException`.
+- Comparisons use `==`, `!=`, `<`, `<=`, `>`, and `>=`. Equality is structural, uses ordinal string comparison, and treats incompatible kinds as unequal. Ordered comparisons accept two numbers, two dates, or two durations. Ordering incompatible operands and using Null in arithmetic or Boolean operations raise `InvalidOperationException`.
 - Boolean operators require Boolean operands. `&&` and `||` short-circuit. Unary operators bind before pipes, pipes before binary arithmetic, and comparisons before `&&` and `||`. Use parentheses to group an expression.
 - Literals include `true`, `false`, `null`, and single- or double-quoted strings. Strings support backslash escapes for quotes, backslashes, newline, carriage return, and tab.
 - Array literals can contain expressions and other arrays. `[]` creates an empty array.
-- C# property names are case-sensitive. Dictionary keys follow the dictionary's comparer. Unknown names raise `KeyNotFoundException`.
+- Object keys are case-sensitive. Missing variables and properties raise `KeyNotFoundException`. Array indexes must be whole numbers. Negative or out-of-bounds indexes raise `ArgumentOutOfRangeException`, and other invalid index types raise `InvalidOperationException`.
 - Dictionary brackets accept string keys, including keys with spaces, hyphens, or dots. A present key can return `null`. A missing key raises `KeyNotFoundException`.
 - `?.` returns `null` and skips the rest of the context path when its receiver is `null`. Use it at each hop that may have a null receiver, as in `order?.customer?.name`. A missing member on a non-null receiver still raises `KeyNotFoundException`.
 - `??` evaluates the right operand only when the left operand is `null`. Values such as `false`, `0`, and `''` are kept. `??` binds after the other binary operators and pipes, and chains from right to left.
 
-### Comparing dates
+### Dates and durations
 
-All six comparison operators support `DateOnly`, `DateTime`, and `DateTimeOffset` values.
-
-- `DateOnly` compares calendar dates. Compare two `DateOnly` values to make a date-only comparison.
-- Two `DateTime` values compare by their date and time ticks, regardless of `Kind`. Supply them in the same time zone.
-- Two `DateTimeOffset` values compare by UTC instant. A `DateTime` with `Kind` set to `Utc` can also compare with a `DateTimeOffset`. For example, `order.dueDate < parseDate('2026-01-01T00:00:00Z')` works when `dueDate` is a UTC timestamp.
-- Ordered comparisons of incompatible values raise `InvalidOperationException`. Equality treats different date types as unequal except for the supported UTC timestamp pairing. Use `parseDate` explicitly to compare a timestamp with date text.
+Dates compare by UTC instant. Durations compare by tick count. Two durations can be added or subtracted, and unary minus negates a duration. Adding a duration to a date or subtracting one from a date preserves the timestamp's offset. Subtracting two dates returns the elapsed duration between their UTC instants. Out-of-range timestamp arithmetic raises `ArgumentOutOfRangeException`, and duration overflow raises `OverflowException`.
 
 ### Context access
 
-The caller chooses which values to expose through the context passed to `ExpressionEvaluator.Evaluate` or `TemplateEngine.Evaluate`. Expressions can read the keys of supplied dictionaries and the public readable instance properties of supplied objects, including those reached through nested values. To expose only selected properties of an object, pass a dictionary or a separate object containing just those values.
-
 Create a `Context` for a root scope and call `CreateScope()` to create a child. Children can create further children and see updates to their parent scopes.
 
-```csharp
-var root = new Context();
-root.Set("name", "Sam");
-root.Set("count", 1);
-
+~~~csharp
+var root = new Context(context);
 IContext child = root.CreateScope();
-child.Set("count", 2);
+child.Set("val", Value.From(2));
+child.SetProperty("order", ["customer", "name"], Value.From("Gordon"));
 
-evaluator.Evaluate("name | upper", child); // "SAM"
-templates.Evaluate("{{ name }} has {{ count }} items", child); // "Sam has 2 items"
+templates.Evaluate("{{ order.customer.name }} has {{ val }} items", child); // "Gordon has 2 items"
+child.Remove("val");
+evaluator.Evaluate("val", child); // Integer 4
+~~~
 
-child.Remove("count");
-evaluator.Evaluate("count", child); // 1
-```
+Lookup starts in the current scope and follows its parents. `TryResolve` distinguishes a present `Value.Null` binding from a missing name through its Boolean return. A local binding shadows an inherited binding, including when it holds Null. `Set`, `SetProperty`, and `Remove` write only to the current scope. For `SetProperty`, the root binding and intermediate objects must exist. The final property can be new. Updating a path creates a new local binding and shares untouched immutable values.
 
-Evaluation accepts `IReadOnlyContext`, which exposes `TryResolve`. `IContext` adds `Set`, `Remove`, and `CreateScope`. Lookup starts in the current scope and walks up the parent chain. A local binding shadows an inherited binding even when its value is `null`. `Set` and `Remove` affect only local bindings. Once the top-level identifier resolves, the rest of the path is evaluated on that value. An unknown identifier or missing member still raises `KeyNotFoundException`.
-
-`new Context(values)` creates a shallow copy of an `IReadOnlyDictionary<string, object?>` with case-sensitive ordinal keys. Existing dictionary overloads use the supplied dictionary's lookup behavior through a read-only root context. If an untyped `null` argument makes an overload ambiguous, use a typed argument to select the intended overload.
-
-Independent children of a stable parent can be evaluated concurrently. Coordinate any write to a scope with reads and writes of that scope, including lookups from descendants. Read-only context access does not make stored objects deeply immutable. Callers are responsible for safe access to shared objects, dictionaries passed directly to evaluation, and custom function state during concurrent evaluation.
+`new Context(values)` snapshots the bindings with ordinal keys. Evaluator and template overloads that accept a dictionary directly use that dictionary's top-level lookup behavior. Coordinate writes to a scope or caller-owned dictionary with concurrent readers. Independent child scopes can be evaluated concurrently while their ancestors are stable.
 
 ## Functions
 
@@ -104,8 +120,8 @@ The signatures below show pipe form. For example, `value | round(2)` is equivale
 | --- | --- | --- |
 | String | `len`, `substr(start, length)`, `trim`, `upper`, `lower`, `replace(old, new)`, `contains(value)` | Length and substring positions use UTF-16 code units. Substring positions are zero-based. Casing is invariant, and replacement and containment use case-sensitive ordinal matching. |
 | Math | `abs`, `round`, `round(places)`, `floor`, `ceil` | Results are decimals. `round` defaults to zero decimal places, accepts 0–28 places, and rounds midpoints to even. |
-| Date | `parseDate`, `parseDate(format)`, `formatDate(format)`, `addDays(days)` | Parsing and formatting use invariant culture. `parseDate` returns a `DateTimeOffset` and assumes UTC when the text has no offset. `formatDate` and `addDays` accept `DateOnly`, `DateTime`, or `DateTimeOffset`. `addDays` accepts signed whole days and preserves the input type. |
-| Collection | `count`, `first`, `last`, `sum`, `min`, `max`, `average` | Accept one-dimensional arrays and `IList` values. The numeric aggregates return decimals. On empty collections, `count` and `sum` return zero. The other functions raise `InvalidOperationException`. |
+| Date | `parseDate`, `parseDate(format)`, `formatDate(format)`, `addDays(days)` | Parsing and formatting use invariant culture. `parseDate` returns a DateTime value and assumes UTC when the text has no offset. `addDays` accepts signed whole days and preserves the input offset. |
+| Collection | `count`, `first`, `last`, `sum`, `min`, `max`, `average` | Accept Array values. The numeric aggregates return decimals. On empty collections, `count` and `sum` return zero. The other functions raise `InvalidOperationException`. |
 | Conversion | `toNumber`, `toString`, `toBoolean` | Explicit conversions to decimal numbers, text, and Booleans. |
 
 ### Type conversions
@@ -117,10 +133,11 @@ The signatures below show pipe form. For example, `value | round(2)` is equivale
 
 ### Custom functions
 
-`RegisterFunction` associates a case-sensitive name with an `ExpressionFunction` delegate on one evaluator instance. The delegate receives the input and the evaluated additional arguments in order. Function names must be valid expression identifiers. Duplicate registrations raise `ArgumentException`.
+`RegisterFunction` associates a case-sensitive name with an `ExpressionFunction` delegate on one evaluator instance. The delegate receives a `Value` input and an `IReadOnlyList<Value>` of evaluated additional arguments in order. It returns a `Value`. Function names must be valid expression identifiers. Duplicate registrations raise `ArgumentException`.
 
 ~~~csharp
-ExpressionFunction greet = (input, arguments) => $"{arguments[0]} {input}";
+ExpressionFunction greet = (input, arguments) =>
+    Value.From($"{((Value.StringValue)arguments[0]).Data} {((Value.StringValue)input).Data}");
 evaluator.RegisterFunction("greet", greet);
 
 evaluator.Evaluate("name | greet('Hello')", context); // "Hello Sam"
@@ -131,7 +148,7 @@ evaluator.Evaluate("greet(name, 'Hello')", context);  // "Hello Sam"
 
 `TemplateEngine` provides the template APIs `Validate`, `Parse`, and `Evaluate` in the same assembly as `ExpressionEvaluator`. Construct it with an evaluator to use that instance's registered functions and resource limits. Each render shares one evaluation budget across template nodes, loops, and embedded expressions.
 
-`TemplateEngine.Evaluate` returns a string. It evaluates `{{ expression }}` placeholders with the supplied context. Surrounding text and whitespace are preserved. Results use invariant formatting, and `null` renders as empty text.
+`TemplateEngine.Evaluate` returns a string. It evaluates `{{ expression }}` placeholders with the supplied context. Surrounding text and whitespace are preserved. Results share the invariant formatting used by `toString`. Null renders as empty text, Booleans as `True` or `False`, numbers with invariant decimal formatting, and strings as supplied. Dates use the invariant `DateTimeOffset` display with the offset, and durations use the `c` format. Arrays and objects render as compact native JSON, with round-trip date strings inside collections. Object property order is unspecified.
 
 ~~~text
 {% if order.customer.status == 'approved' %}
@@ -150,7 +167,7 @@ No items.
 ~~~
 
 - `if` and `elif` conditions must return Booleans. The first matching branch renders. Later conditions and skipped branches are never evaluated.
-- `for` accepts a non-string enumerable. The collection expression runs once, and an optional `else` renders in the enclosing scope when there are no items.
+- `for` accepts an Array or Object. Object entries expose `Key` and `Value`. The collection expression runs once, and an optional `else` renders in the enclosing scope when there are no items.
 - Loops and conditionals can nest. The item variable is scoped to the loop body. `loop.index` starts at one, and `loop.first` and `loop.last` identify the boundaries of the innermost loop. The name `loop` is reserved as a loop variable.
 
 ### Comments
@@ -180,10 +197,10 @@ Use `ParseExpression` on the evaluator or `Parse` on the template engine to prep
 ParsedExpression nextNumber = evaluator.ParseExpression("val + 1");
 ParsedTemplate greeting = templates.Parse("Hello {{ name }}");
 
-evaluator.EvaluateParsedExpression(nextNumber, context); // 5m
-evaluator.EvaluateParsedExpression(nextNumber, new Dictionary<string, object?> { ["val"] = 9 }); // 10m
+evaluator.EvaluateParsedExpression(nextNumber, context); // Integer 5
+evaluator.EvaluateParsedExpression(nextNumber, new Dictionary<string, Value> { ["val"] = Value.From(9) }); // Integer 10
 templates.Evaluate(greeting, context); // "Hello Sam"
-templates.Evaluate(greeting, new Dictionary<string, object?> { ["name"] = "Lee" }); // "Hello Lee"
+templates.Evaluate(greeting, new Dictionary<string, Value> { ["name"] = Value.From("Lee") }); // "Hello Lee"
 ~~~
 
 Parsing captures syntax only. The evaluator used for each run supplies the function registry and limits, and each run gets a fresh budget and template scope. Parsing and evaluation both accept optional cancellation tokens. A parsed template checks syntax in every embedded expression up front, including branches a particular render may skip. Use `TemplateEngine.Validate` or `ExpressionEvaluator.ValidateExpression` when you want structured diagnostics.
@@ -213,10 +230,10 @@ var limited = new ExpressionEvaluator(new EvaluationLimits
 
 var limitedTemplates = new TemplateEngine(limited);
 string output = limitedTemplates.Evaluate("Hello {{ name }}", context, cancellation.Token);
-object? value = limited.Evaluate("val + 1", context, cancellation.Token);
+Value value = limited.Evaluate("val + 1", context, cancellation.Token);
 ~~~
 
-Cancellation throws `OperationCanceledException`. It is cooperative. A synchronous host callback, property getter, or enumerator call must return before the engine can resume checking the token.
+Cancellation throws `OperationCanceledException`. It is cooperative. A synchronous custom function must return before the evaluator can resume checking the token. CLR collection snapshots are taken before evaluation.
 
 ## Build and test
 

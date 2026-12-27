@@ -1,5 +1,3 @@
-using System.Collections;
-using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using static Kaiza.Expressions.TemplateSyntax;
@@ -20,7 +18,7 @@ internal static class TemplateRenderer
         EvaluationBudget budget)
     {
         var result = new StringBuilder(Math.Min(sourceLength, budget.MaxTemplateOutputLength));
-        object? Evaluate(string expression, IReadOnlyContext scope) =>
+        Value Evaluate(string expression, IReadOnlyContext scope) =>
             evaluator.EvaluateNode(getExpression(expression), scope, budget);
 
         RenderNodes(nodes, result, Evaluate, context, budget);
@@ -29,7 +27,7 @@ internal static class TemplateRenderer
     }
 
     private static void RenderNodes(IReadOnlyList<Node> nodes, StringBuilder result,
-        Func<string, IReadOnlyContext, object?> evaluate, IReadOnlyContext context, EvaluationBudget budget)
+        Func<string, IReadOnlyContext, Value> evaluate, IReadOnlyContext context, EvaluationBudget budget)
     {
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw new InvalidOperationException("The template is too deeply nested to render.");
@@ -43,7 +41,7 @@ internal static class TemplateRenderer
                     Append(result, text.Value, budget);
                     break;
                 case Placeholder placeholder:
-                    Append(result, Convert.ToString(evaluate(placeholder.Expression, context), CultureInfo.InvariantCulture), budget);
+                    ValueText.Append(result, evaluate(placeholder.Expression, context), budget);
                     break;
                 case Conditional conditional:
                     RenderNodes(SelectBranch(conditional, evaluate, context), result, evaluate, context, budget);
@@ -62,15 +60,15 @@ internal static class TemplateRenderer
     }
 
     private static IReadOnlyList<Node> SelectBranch(Conditional conditional,
-        Func<string, IReadOnlyContext, object?> evaluate, IReadOnlyContext context)
+        Func<string, IReadOnlyContext, Value> evaluate, IReadOnlyContext context)
     {
         foreach (ConditionalBranch branch in conditional.Branches)
         {
             Directive directive = branch.Directive;
-            if (evaluate(directive.Expression, context) is not bool matches)
+            if (evaluate(directive.Expression, context) is not Value.BooleanValue matches)
                 throw new InvalidOperationException(
                     $"The {directive.Name} condition at position {directive.Position} must return a Boolean.");
-            if (matches)
+            if (matches.Data)
                 return branch.Body;
         }
 
@@ -78,48 +76,39 @@ internal static class TemplateRenderer
     }
 
     private static void RenderLoop(Loop loop, StringBuilder result,
-        Func<string, IReadOnlyContext, object?> evaluate, IReadOnlyContext context, EvaluationBudget budget)
+        Func<string, IReadOnlyContext, Value> evaluate, IReadOnlyContext context, EvaluationBudget budget)
     {
-        if (evaluate(loop.Collection, context) is not IEnumerable items || items is string)
-            throw new InvalidOperationException($"The for expression at position {loop.Position} must return a collection.");
-
-        budget.CancellationToken.ThrowIfCancellationRequested();
-        IEnumerator enumerator = items.GetEnumerator();
-        try
+        (IEnumerable<Value> Items, int Count) collection = evaluate(loop.Collection, context) switch
         {
-            bool hasItem = MoveNext(enumerator, budget.CancellationToken);
-            if (!hasItem)
+            Value.ArrayValue array => (array.Data, array.Data.Length),
+            Value.ObjectValue obj => (obj.Data.Select(pair => Value.Object(new Dictionary<string, Value>
             {
-                RenderNodes(loop.EmptyBody, result, evaluate, context, budget);
-                return;
-            }
+                ["Key"] = Value.From(pair.Key),
+                ["Value"] = pair.Value
+            })), obj.Data.Count),
+            _ => throw new InvalidOperationException($"The for expression at position {loop.Position} must return a collection.")
+        };
 
-            var loopContext = new Context(context);
-            for (long index = 1; hasItem; index++)
-            {
-                budget.ChargeIteration();
-                loopContext.Set(loop.Variable, enumerator.Current);
-                hasItem = MoveNext(enumerator, budget.CancellationToken);
-                loopContext.Set(LoopMetadataName, new Dictionary<string, object?>(StringComparer.Ordinal)
-                {
-                    ["index"] = index,
-                    ["first"] = index == 1,
-                    ["last"] = !hasItem
-                });
-                RenderNodes(loop.Body, result, evaluate, loopContext, budget);
-            }
-        }
-        finally
+        if (collection.Count == 0)
         {
-            (enumerator as IDisposable)?.Dispose();
+            RenderNodes(loop.EmptyBody, result, evaluate, context, budget);
+            return;
         }
-    }
 
-    private static bool MoveNext(IEnumerator enumerator, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        bool hasItem = enumerator.MoveNext();
-        cancellationToken.ThrowIfCancellationRequested();
-        return hasItem;
+        var loopContext = new Context(context);
+        int index = 0;
+        foreach (Value item in collection.Items)
+        {
+            budget.ChargeIteration();
+            loopContext.Set(loop.Variable, item);
+            loopContext.Set(LoopMetadataName, Value.Object(new Dictionary<string, Value>
+            {
+                ["index"] = Value.From(index + 1L),
+                ["first"] = Value.From(index == 0),
+                ["last"] = Value.From(index == collection.Count - 1)
+            }));
+            RenderNodes(loop.Body, result, evaluate, loopContext, budget);
+            index++;
+        }
     }
 }

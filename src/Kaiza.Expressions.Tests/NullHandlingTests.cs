@@ -5,15 +5,15 @@ namespace Kaiza.Expressions.Tests;
 public sealed class NullHandlingTests
 {
     private readonly ExpressionEvaluator _evaluator = new();
-    private readonly IReadOnlyDictionary<string, object?> _context = new Dictionary<string, object?>
+    private readonly IReadOnlyDictionary<string, Value> _context = new Dictionary<string, Value>
     {
-        ["order"] = new Dictionary<string, object?>
+        ["order"] = Value.From(new Dictionary<string, object?>
         {
-            ["customer"] = new { name = "Sam", nickname = (string?)null },
+            ["customer"] = new Dictionary<string, object?> { ["name"] = "Sam", ["nickname"] = null },
             ["shipping"] = null
-        },
-        ["emptyOrder"] = new Dictionary<string, object?> { ["customer"] = null },
-        ["empty"] = null
+        }),
+        ["emptyOrder"] = Value.From(new Dictionary<string, object?> { ["customer"] = null }),
+        ["empty"] = Value.Null
     };
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -29,14 +29,14 @@ public sealed class NullHandlingTests
     [InlineData("'' ?? missing", "")]
     public void ResolvesNullSafePathsAndFallbacks(string expression, string expected)
     {
-        Assert.Equal(expected, _evaluator.Evaluate(expression, _context, Cancellation));
+        Assert.Equal(Value.From(expected), _evaluator.Evaluate(expression, _context, Cancellation));
     }
 
     [Fact]
     public void ReturnsNullFromAShortCircuitedPath()
     {
-        Assert.Null(_evaluator.Evaluate("emptyOrder.customer?.name", _context, Cancellation));
-        Assert.Null(_evaluator.Evaluate("emptyOrder.customer?.name ?? null", _context, Cancellation));
+        Assert.Same(Value.Null, _evaluator.Evaluate("emptyOrder.customer?.name", _context, Cancellation));
+        Assert.Same(Value.Null, _evaluator.Evaluate("emptyOrder.customer?.name ?? null", _context, Cancellation));
     }
 
     [Theory]
@@ -66,21 +66,21 @@ public sealed class NullHandlingTests
             return input;
         });
 
-        Assert.Equal(0m, _evaluator.Evaluate("0 ?? fallback(8)", _context, Cancellation));
-        Assert.Equal(false, _evaluator.Evaluate("false ?? fallback(true)", _context, Cancellation));
+        Assert.Equal(Value.From(0), _evaluator.Evaluate("0 ?? fallback(8)", _context, Cancellation));
+        Assert.Equal(Value.From(false), _evaluator.Evaluate("false ?? fallback(true)", _context, Cancellation));
         Assert.Equal(0, calls);
-        Assert.Equal(8m, _evaluator.Evaluate("null ?? fallback(8) ?? fallback(9)", _context, Cancellation));
+        Assert.Equal(Value.From(8), _evaluator.Evaluate("null ?? fallback(8) ?? fallback(9)", _context, Cancellation));
         Assert.Equal(1, calls);
     }
 
     [Fact]
     public void BindsCoalescingAfterPipesArithmeticComparisonsAndBooleanOperators()
     {
-        Assert.Equal(7m, _evaluator.Evaluate("7 ?? 'abc' | len", _context, Cancellation));
-        Assert.Equal(7m, _evaluator.Evaluate("7 ?? 2 + 3", _context, Cancellation));
-        Assert.Equal(7m, _evaluator.Evaluate("7 ?? 1 == 1", _context, Cancellation));
-        Assert.Equal(false, _evaluator.Evaluate("false ?? true || true", _context, Cancellation));
-        Assert.Equal(true, _evaluator.Evaluate("(false ?? true) || true", _context, Cancellation));
+        Assert.Equal(Value.From(7), _evaluator.Evaluate("7 ?? 'abc' | len", _context, Cancellation));
+        Assert.Equal(Value.From(7), _evaluator.Evaluate("7 ?? 2 + 3", _context, Cancellation));
+        Assert.Equal(Value.From(7), _evaluator.Evaluate("7 ?? 1 == 1", _context, Cancellation));
+        Assert.Equal(Value.From(false), _evaluator.Evaluate("false ?? true || true", _context, Cancellation));
+        Assert.Equal(Value.From(true), _evaluator.Evaluate("(false ?? true) || true", _context, Cancellation));
     }
 
     [Fact]

@@ -6,17 +6,17 @@ public sealed class TemplateLoopTests
 {
     private readonly ExpressionEvaluator _evaluator = new();
     private readonly TemplateEngine _templates;
-    private readonly IReadOnlyDictionary<string, object?> _context =
-        new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+    private readonly IReadOnlyDictionary<string, Value> _context =
+        new Dictionary<string, Value>(StringComparer.OrdinalIgnoreCase)
         {
-            ["items"] = new List<Dictionary<string, object?>>
+            ["items"] = Value.From(new List<Dictionary<string, object?>>
             {
                 new() { ["name"] = "Sam", ["active"] = true },
                 new() { ["name"] = "Lee", ["active"] = false }
-            },
-            ["empty"] = Array.Empty<object?>(),
-            ["item"] = "outside",
-            ["groups"] = new[] { new[] { 1, 2 }, new[] { 3 } }
+            }),
+            ["empty"] = Value.From(Array.Empty<object?>()),
+            ["item"] = Value.From("outside"),
+            ["groups"] = Value.From(new[] { new[] { 1, 2 }, new[] { 3 } })
         };
 
     public TemplateLoopTests()
@@ -135,9 +135,9 @@ public sealed class TemplateLoopTests
     [Fact]
     public void LoopMetadataShadowsTheContextValueOnlyInsideTheLoop()
     {
-        var context = new Dictionary<string, object?>
+        var context = new Dictionary<string, Value>
         {
-            ["loop"] = new Dictionary<string, object?> { ["index"] = "outside" }
+            ["loop"] = Value.From(new Dictionary<string, object?> { ["index"] = "outside" })
         };
         const string template = "{{ loop.index }}{% for entry in [1] %},{{ loop.index }}{% endfor %},{{ loop.index }}";
 
@@ -148,7 +148,7 @@ public sealed class TemplateLoopTests
     }
 
     [Fact]
-    public void DetectsTheLastItemInOnePassOverALazyEnumerable()
+    public void RendersASnapshotOfALazyEnumerable()
     {
         int enumerations = 0;
         int disposals = 0;
@@ -166,7 +166,8 @@ public sealed class TemplateLoopTests
             }
         }
 
-        var context = new Dictionary<string, object?> { ["items"] = Items() };
+        var context = new Dictionary<string, Value> { ["items"] = Value.From(Items()) };
+        Assert.Equal(1, disposals);
         const string template = "{% for item in items %}{{ item }}{% if !loop.last %},{% endif %}{% endfor %}";
 
         Assert.Equal("4,9", _templates.Evaluate(template, context, TestContext.Current.CancellationToken));

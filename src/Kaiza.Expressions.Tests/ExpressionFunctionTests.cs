@@ -5,12 +5,12 @@ namespace Kaiza.Expressions.Tests;
 public sealed class ExpressionFunctionTests
 {
     private readonly ExpressionEvaluator _evaluator = new();
-    private readonly IReadOnlyDictionary<string, object?> _context = new Dictionary<string, object?>
+    private readonly IReadOnlyDictionary<string, Value> _context = new Dictionary<string, Value>
     {
-        ["val"] = "abcdefghijklmn",
-        ["offset"] = 1,
-        ["suffix"] = "!",
-        ["empty"] = null
+        ["val"] = Value.From("abcdefghijklmn"),
+        ["offset"] = Value.From(1),
+        ["suffix"] = Value.From("!"),
+        ["empty"] = Value.Null
     };
 
     [Theory]
@@ -21,7 +21,7 @@ public sealed class ExpressionFunctionTests
     [InlineData("val | substr(14, 0) | len", 0)]
     public void AppliesBuiltInFunctionsInPipelineOrder(string expression, int expected)
     {
-        Assert.Equal(expected, Assert.IsType<int>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(expected, Assert.IsType<Value.IntegerValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Fact]
@@ -29,20 +29,20 @@ public sealed class ExpressionFunctionTests
     {
         _evaluator.RegisterFunction("format", (input, arguments) =>
         {
-            Assert.Equal("abcdefghijklmn", Assert.IsType<string>(input));
+            Assert.Equal("abcdefghijklmn", Assert.IsType<Value.StringValue>(input).Data);
             Assert.Collection(arguments,
-                value => Assert.Equal(2m, Assert.IsType<decimal>(value)),
-                value => Assert.Equal("bc", Assert.IsType<string>(value)),
-                value => Assert.True(Assert.IsType<bool>(value)),
-                value => Assert.Equal("!", Assert.IsType<string>(value)));
+                value => Assert.Equal(2, Assert.IsType<Value.IntegerValue>(value).Data),
+                value => Assert.Equal("bc", Assert.IsType<Value.StringValue>(value).Data),
+                value => Assert.True(Assert.IsType<Value.BooleanValue>(value).Data),
+                value => Assert.Equal("!", Assert.IsType<Value.StringValue>(value).Data));
             return arguments[1];
         });
 
-        object? result = _evaluator.Evaluate(
+        Value result = _evaluator.Evaluate(
             "val | format(offset + 1, val | substr(offset, (offset + 1)), offset >= 1, suffix)",
             _context, TestContext.Current.CancellationToken);
 
-        Assert.Equal("bc", result);
+        Assert.Equal(Value.From("bc"), result);
     }
 
     [Theory]
@@ -52,12 +52,12 @@ public sealed class ExpressionFunctionTests
     {
         _evaluator.RegisterFunction("fallback", (input, arguments) =>
         {
-            Assert.Null(input);
+            Assert.Same(Value.Null, input);
             Assert.Empty(arguments);
-            return "default";
+            return Value.From("default");
         });
 
-        Assert.Equal("default", _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
+        Assert.Equal(Value.From("default"), _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -67,15 +67,15 @@ public sealed class ExpressionFunctionTests
     [InlineData("val | len + 1", 15)]
     public void AppliesPipePrecedence(string expression, int expected)
     {
-        _evaluator.RegisterFunction("twice", (input, _) => Convert.ToDecimal(input) * 2);
+        _evaluator.RegisterFunction("twice", (input, _) => Value.From(Assert.IsType<Value.IntegerValue>(input).Data * 2));
 
-        Assert.Equal((decimal)expected, Assert.IsType<decimal>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(expected, Assert.IsType<Value.IntegerValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Fact]
     public void ComparesPipelineResults()
     {
-        Assert.True(Assert.IsType<bool>(_evaluator.Evaluate("val | len >= 14", _context, TestContext.Current.CancellationToken)));
+        Assert.True(Assert.IsType<Value.BooleanValue>(_evaluator.Evaluate("val | len >= 14", _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class ExpressionFunctionTests
     {
         _evaluator.RegisterFunction("identity", (input, _) => input);
 
-        Assert.Equal("abcdefghijklmn", _evaluator.Evaluate("val | identity", _context, TestContext.Current.CancellationToken));
+        Assert.Equal(Value.From("abcdefghijklmn"), _evaluator.Evaluate("val | identity", _context, TestContext.Current.CancellationToken));
         Assert.Throws<KeyNotFoundException>(
             () => new ExpressionEvaluator().Evaluate("val | identity", _context, TestContext.Current.CancellationToken));
         Assert.Throws<KeyNotFoundException>(() => _evaluator.Evaluate("val | Identity", _context, TestContext.Current.CancellationToken));
@@ -104,8 +104,8 @@ public sealed class ExpressionFunctionTests
     public void RejectsDuplicateCustomRegistration()
     {
         _evaluator.RegisterFunction("identity", (input, _) => input);
-        Assert.Throws<ArgumentException>(() => _evaluator.RegisterFunction("identity", (_, _) => null));
-        Assert.Equal("abcdefghijklmn", _evaluator.Evaluate("val | identity", _context, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentException>(() => _evaluator.RegisterFunction("identity", (_, _) => Value.Null));
+        Assert.Equal(Value.From("abcdefghijklmn"), _evaluator.Evaluate("val | identity", _context, TestContext.Current.CancellationToken));
     }
 
     [Theory]

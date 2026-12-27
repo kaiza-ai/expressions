@@ -107,6 +107,15 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
             case TokenKind.Minus:
             case TokenKind.Not:
                 Advance();
+                // The magnitude of Int64.MinValue does not fit in a signed integer.
+                if (token.Kind == TokenKind.Minus && _current.Kind == TokenKind.Number &&
+                    ulong.TryParse(source.AsSpan(_current.Position, _current.Length), NumberStyles.None,
+                        CultureInfo.InvariantCulture, out ulong magnitude) &&
+                    magnitude == (ulong)long.MaxValue + 1)
+                {
+                    Advance();
+                    return new LiteralNode(Value.From(long.MinValue));
+                }
                 return new UnaryNode(token.Kind, ParseExpression(UnaryPrecedence));
             case TokenKind.OpenParenthesis:
                 Advance();
@@ -118,25 +127,31 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
             case TokenKind.OpenBracket:
                 return ParseArrayLiteral();
             case TokenKind.Number:
-                if (!decimal.TryParse(source.AsSpan(token.Position, token.Length),
+                var digits = source.AsSpan(token.Position, token.Length);
+                if (long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out long integer))
+                {
+                    Advance();
+                    return new LiteralNode(Value.From(integer));
+                }
+                if (!decimal.TryParse(digits,
                         NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal number))
                 {
                     throw new SourceSyntaxException("Invalid decimal number", token.Position, token.Length);
                 }
                 Advance();
-                return new LiteralNode(number);
+                return new LiteralNode(Value.From(number));
             case TokenKind.String:
                 Advance();
-                return new LiteralNode(token.StringValue);
+                return new LiteralNode(Value.From(token.StringValue));
             case TokenKind.Identifier:
                 return ParseNamedOperand();
             case TokenKind.True:
             case TokenKind.False:
                 Advance();
-                return new LiteralNode(token.Kind == TokenKind.True);
+                return new LiteralNode(Value.From(token.Kind == TokenKind.True));
             case TokenKind.Null:
                 Advance();
-                return new LiteralNode(null);
+                return new LiteralNode(Value.Null);
             default:
                 throw Expected("an operand");
         }

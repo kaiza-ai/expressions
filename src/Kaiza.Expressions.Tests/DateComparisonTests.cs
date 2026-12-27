@@ -5,16 +5,16 @@ namespace Kaiza.Expressions.Tests;
 public sealed class DateComparisonTests
 {
     private readonly ExpressionEvaluator _evaluator = new();
-    private readonly IReadOnlyDictionary<string, object?> _context = new Dictionary<string, object?>
+    private readonly IReadOnlyDictionary<string, Value> _context = new Dictionary<string, Value>
     {
-        ["order"] = new { dueDate = new DateOnly(2024, 2, 29) },
-        ["cutoff"] = new DateOnly(2024, 3, 1),
-        ["timestamp"] = new DateTime(2024, 2, 29, 10, 0, 0, DateTimeKind.Utc),
-        ["unspecified"] = new DateTime(2024, 2, 29, 10, 0, 0, DateTimeKind.Unspecified),
-        ["later"] = new DateTime(2024, 2, 29, 11, 0, 0, DateTimeKind.Utc),
-        ["offset"] = new DateTimeOffset(2024, 2, 29, 12, 0, 0, TimeSpan.FromHours(2)),
-        ["sameInstant"] = new DateTimeOffset(2024, 2, 29, 10, 0, 0, TimeSpan.Zero),
-        ["earlierInstant"] = new DateTimeOffset(2024, 2, 29, 13, 0, 0, TimeSpan.FromHours(4))
+        ["order"] = Value.From(new Dictionary<string, object?> { ["dueDate"] = new DateOnly(2024, 2, 29) }),
+        ["cutoff"] = Value.From(new DateOnly(2024, 3, 1)),
+        ["timestamp"] = Value.From(new DateTime(2024, 2, 29, 10, 0, 0, DateTimeKind.Utc)),
+        ["unspecified"] = Value.From(new DateTime(2024, 2, 29, 10, 0, 0, DateTimeKind.Unspecified)),
+        ["later"] = Value.From(new DateTime(2024, 2, 29, 11, 0, 0, DateTimeKind.Utc)),
+        ["offset"] = Value.From(new DateTimeOffset(2024, 2, 29, 12, 0, 0, TimeSpan.FromHours(2))),
+        ["sameInstant"] = Value.From(new DateTimeOffset(2024, 2, 29, 10, 0, 0, TimeSpan.Zero)),
+        ["earlierInstant"] = Value.From(new DateTimeOffset(2024, 2, 29, 13, 0, 0, TimeSpan.FromHours(4)))
     };
 
     [Theory]
@@ -36,19 +36,19 @@ public sealed class DateComparisonTests
     [InlineData("offset < later", true)]
     [InlineData("timestamp < parseDate('2024-02-29T11:00:00Z')", true)]
     [InlineData("order.dueDate == timestamp", false)]
-    [InlineData("unspecified == sameInstant", false)]
+    [InlineData("order.dueDate < timestamp", true)]
+    [InlineData("offset > cutoff", false)]
+    [InlineData("unspecified < offset", false)]
+    [InlineData("unspecified == sameInstant", true)]
     [InlineData("order.dueDate == null", false)]
     [InlineData("order.dueDate != '2024-02-29'", true)]
     public void ComparesDates(string expression, bool expected)
     {
-        Assert.Equal(expected, Assert.IsType<bool>(
-            _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(expected, Assert.IsType<Value.BooleanValue>(
+            _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Theory]
-    [InlineData("order.dueDate < timestamp")]
-    [InlineData("offset > cutoff")]
-    [InlineData("unspecified < offset")]
     [InlineData("cutoff <= null")]
     [InlineData("timestamp > '2024-02-28'")]
     [InlineData("100 > cutoff")]

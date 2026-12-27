@@ -5,12 +5,12 @@ namespace Kaiza.Expressions.Tests;
 public sealed class DirectFunctionCallTests
 {
     private readonly ExpressionEvaluator _evaluator = new();
-    private readonly IReadOnlyDictionary<string, object?> _context = new Dictionary<string, object?>
+    private readonly IReadOnlyDictionary<string, Value> _context = new Dictionary<string, Value>
     {
-        ["val"] = "abcdefghijklmn",
-        ["start"] = 1,
-        ["len"] = 7,
-        ["date"] = "2024-12-30"
+        ["val"] = Value.From("abcdefghijklmn"),
+        ["start"] = Value.From(1),
+        ["len"] = Value.From(7),
+        ["date"] = Value.From("2024-12-30")
     };
 
     [Theory]
@@ -20,15 +20,15 @@ public sealed class DirectFunctionCallTests
     [InlineData("len(val)", "val | len", 14)]
     public void DirectAndPipeCallsAreEquivalent(string direct, string pipe, int expected)
     {
-        Assert.Equal(expected, Assert.IsType<int>(_evaluator.Evaluate(direct, _context, TestContext.Current.CancellationToken)));
-        Assert.Equal(expected, Assert.IsType<int>(_evaluator.Evaluate(pipe, _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(expected, Assert.IsType<Value.IntegerValue>(_evaluator.Evaluate(direct, _context, TestContext.Current.CancellationToken)).Data);
+        Assert.Equal(expected, Assert.IsType<Value.IntegerValue>(_evaluator.Evaluate(pipe, _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Fact]
     public void DirectCallsWorkWithOtherBuiltInFunctionGroups()
     {
-        Assert.Equal(12.35m, Assert.IsType<decimal>(_evaluator.Evaluate("round(abs(-12.346), 2)", _context, TestContext.Current.CancellationToken)));
-        Assert.Equal("2025-01-01", _evaluator.Evaluate(
+        Assert.Equal(12.35m, Assert.IsType<Value.DecimalValue>(_evaluator.Evaluate("round(abs(-12.346), 2)", _context, TestContext.Current.CancellationToken)).Data);
+        Assert.Equal(Value.From("2025-01-01"), _evaluator.Evaluate(
             "formatDate(addDays(parseDate(date), 2), 'yyyy-MM-dd')", _context, TestContext.Current.CancellationToken));
     }
 
@@ -37,16 +37,17 @@ public sealed class DirectFunctionCallTests
     {
         ExpressionFunction join = (input, arguments) =>
         {
-            string text = Assert.IsType<string>(input);
+            string text = Assert.IsType<Value.StringValue>(input).Data;
             Assert.Collection(arguments,
-                argument => Assert.Equal("bc", Assert.IsType<string>(argument)),
-                argument => Assert.Equal(3m, Assert.IsType<decimal>(argument)));
-            return text + arguments[0] + arguments[1];
+                argument => Assert.Equal("bc", Assert.IsType<Value.StringValue>(argument).Data),
+                argument => Assert.Equal(3, Assert.IsType<Value.IntegerValue>(argument).Data));
+            return Value.From(text + ((Value.StringValue)arguments[0]).Data +
+                ((Value.IntegerValue)arguments[1]).Data.ToString(System.Globalization.CultureInfo.InvariantCulture));
         };
         _evaluator.RegisterFunction("join", join);
 
-        Assert.Equal("prefixbc3", _evaluator.Evaluate("join('prefix', substr(val, start, 2), 1 + 2)", _context, TestContext.Current.CancellationToken));
-        Assert.Equal("prefixbc3", _evaluator.Evaluate("'prefix' | join(substr(val, start, 2), 1 + 2)", _context, TestContext.Current.CancellationToken));
+        Assert.Equal(Value.From("prefixbc3"), _evaluator.Evaluate("join('prefix', substr(val, start, 2), 1 + 2)", _context, TestContext.Current.CancellationToken));
+        Assert.Equal(Value.From("prefixbc3"), _evaluator.Evaluate("'prefix' | join(substr(val, start, 2), 1 + 2)", _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -54,19 +55,19 @@ public sealed class DirectFunctionCallTests
     {
         _evaluator.RegisterFunction("fallback", (input, arguments) =>
         {
-            Assert.Null(input);
+            Assert.Same(Value.Null, input);
             Assert.Empty(arguments);
-            return "default";
+            return Value.From("default");
         });
 
-        Assert.Equal("default", _evaluator.Evaluate("fallback(null)", _context, TestContext.Current.CancellationToken));
+        Assert.Equal(Value.From("default"), _evaluator.Evaluate("fallback(null)", _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public void ResolvesBareIdentifiersAsVariables()
     {
-        Assert.Equal(7, Assert.IsType<int>(_evaluator.Evaluate("len", _context, TestContext.Current.CancellationToken)));
-        Assert.Equal(14, Assert.IsType<int>(_evaluator.Evaluate("len(val)", _context, TestContext.Current.CancellationToken)));
+        Assert.Equal(7, Assert.IsType<Value.IntegerValue>(_evaluator.Evaluate("len", _context, TestContext.Current.CancellationToken)).Data);
+        Assert.Equal(14, Assert.IsType<Value.IntegerValue>(_evaluator.Evaluate("len(val)", _context, TestContext.Current.CancellationToken)).Data);
     }
 
     [Fact]

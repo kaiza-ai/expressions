@@ -6,7 +6,7 @@ public sealed class TemplateCommentTests
 {
     private readonly TemplateEngine _templates = new(new ExpressionEvaluator());
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
-    private static readonly IReadOnlyDictionary<string, object?> EmptyContext = new Dictionary<string, object?>();
+    private static readonly IReadOnlyDictionary<string, Value> EmptyContext = new Dictionary<string, Value>();
 
     [Theory]
     [InlineData("A {# note #} B", "A  B")]

@@ -4,7 +4,7 @@ namespace Kaiza.Expressions.Tests;
 
 public sealed class EvaluationLimitsTests
 {
-    private static readonly IReadOnlyDictionary<string, object?> EmptyContext = new Dictionary<string, object?>();
+    private static readonly IReadOnlyDictionary<string, Value> EmptyContext = new Dictionary<string, Value>();
 
     [Theory]
     [InlineData(false)]
@@ -17,7 +17,7 @@ public sealed class EvaluationLimitsTests
         if (template)
             Assert.Equal("1", templates.Evaluate("{{1}}", EmptyContext, TestContext.Current.CancellationToken));
         else
-            Assert.Equal(1m, evaluator.Evaluate("    1", EmptyContext, TestContext.Current.CancellationToken));
+            Assert.Equal(Value.From(1), evaluator.Evaluate("    1", EmptyContext, TestContext.Current.CancellationToken));
 
         AssertLimit(() => template
                 ? templates.Evaluate("{{1}} ", EmptyContext, TestContext.Current.CancellationToken)
@@ -40,8 +40,8 @@ public sealed class EvaluationLimitsTests
     {
         var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 3 });
 
-        Assert.Equal(3m, evaluator.Evaluate("1 + 2", EmptyContext, TestContext.Current.CancellationToken));
-        Assert.Equal(false, evaluator.Evaluate("false && missing", EmptyContext, TestContext.Current.CancellationToken));
+        Assert.Equal(Value.From(3), evaluator.Evaluate("1 + 2", EmptyContext, TestContext.Current.CancellationToken));
+        Assert.Equal(Value.From(false), evaluator.Evaluate("false && missing", EmptyContext, TestContext.Current.CancellationToken));
         AssertLimit(() => evaluator.Evaluate("1 + 2 * 3", EmptyContext, TestContext.Current.CancellationToken),
             nameof(EvaluationLimits.MaxEvaluationSteps), 3);
     }
@@ -61,10 +61,10 @@ public sealed class EvaluationLimitsTests
     public void ChargesCollectionAggregatesForWorkOnContextItems()
     {
         var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 4 });
-        var context = new Dictionary<string, object?> { ["items"] = new[] { 1, 2, 3 } };
+        var context = new Dictionary<string, Value> { ["items"] = Value.From(new[] { 1, 2, 3 }) };
 
         AssertLimit(() => evaluator.Evaluate("sum(items)", context, TestContext.Current.CancellationToken), nameof(EvaluationLimits.MaxEvaluationSteps), 4);
-        Assert.Equal(3, evaluator.Evaluate("count(items)", context, TestContext.Current.CancellationToken));
+        Assert.Equal(Value.From(3), evaluator.Evaluate("count(items)", context, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public sealed class EvaluationLimitsTests
         var exact = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 13 });
         var below = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 12 });
 
-        Assert.Equal("bbbbbb", exact.Evaluate(expression, EmptyContext, TestContext.Current.CancellationToken));
+        Assert.Equal(Value.From("bbbbbb"), exact.Evaluate(expression, EmptyContext, TestContext.Current.CancellationToken));
         AssertLimit(() => below.Evaluate(expression, EmptyContext, TestContext.Current.CancellationToken), nameof(EvaluationLimits.MaxEvaluationSteps), 12);
     }
 
@@ -176,32 +176,23 @@ public sealed class EvaluationLimitsTests
     }
 
     [Fact]
-    public void DisposesAnEnumeratorWhenCancellationOccursDuringIteration()
+    public void HonorsCancellationBetweenLoopIterations()
     {
-        var templates = new TemplateEngine(new ExpressionEvaluator());
         using var cancellation = new CancellationTokenSource();
-        bool disposed = false;
-
-        IEnumerable<int> Items()
+        int calls = 0;
+        var evaluator = new ExpressionEvaluator();
+        var templates = new TemplateEngine(evaluator);
+        evaluator.RegisterFunction("cancel", (input, _) =>
         {
-            try
-            {
-                yield return 1;
-                cancellation.Cancel();
-                yield return 2;
-            }
-            finally
-            {
-                disposed = true;
-            }
-        }
-
-        var context = new Dictionary<string, object?> { ["items"] = Items() };
+            calls++;
+            cancellation.Cancel();
+            return input;
+        });
         var error = Assert.Throws<OperationCanceledException>(() => templates.Evaluate(
-            "{% for item in items %}{{item}}{% endfor %}", context, cancellation.Token));
+            "{% for item in [1, 2] %}{{cancel(item)}}{% endfor %}", EmptyContext, cancellation.Token));
 
         Assert.Equal(cancellation.Token, error.CancellationToken);
-        Assert.True(disposed);
+        Assert.Equal(1, calls);
     }
 
     private static void AssertLimit(Func<object?> run, string name, int limit)

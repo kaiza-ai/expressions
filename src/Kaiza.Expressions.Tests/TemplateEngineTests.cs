@@ -5,7 +5,7 @@ namespace Kaiza.Expressions.Tests;
 public sealed class TemplateEngineTests
 {
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
-    private static readonly IReadOnlyDictionary<string, object?> EmptyContext = new Dictionary<string, object?>();
+    private static readonly IReadOnlyDictionary<string, Value> EmptyContext = new Dictionary<string, Value>();
 
     [Fact]
     public void ChecksAllBranchesWhenParsingAndValidatingButOnlyEvaluatesSelectedBranches()
@@ -24,16 +24,16 @@ public sealed class TemplateEngineTests
         var evaluator = new ExpressionEvaluator();
         var templates = new TemplateEngine(evaluator);
         const string source = "{{ name | greet('Hello') }}";
-        var context = new Dictionary<string, object?> { ["name"] = "Sam" };
+        var context = new Dictionary<string, Value> { ["name"] = Value.From("Sam") };
         int calls = 0;
         evaluator.RegisterFunction("greet", (input, arguments) =>
         {
             calls++;
-            return $"{arguments[0]} {input}";
+            return Value.From($"{((Value.StringValue)arguments[0]).Data} {((Value.StringValue)input).Data}");
         });
 
         Assert.Equal("Hello Sam", templates.Evaluate(source, context, Cancellation));
-        Assert.Equal("Hello Sam", evaluator.Evaluate("greet(name, 'Hello')", context, Cancellation));
+        Assert.Equal(Value.From("Hello Sam"), evaluator.Evaluate("greet(name, 'Hello')", context, Cancellation));
         Assert.Equal(2, calls);
     }
 
@@ -44,8 +44,8 @@ public sealed class TemplateEngineTests
         var templates = new TemplateEngine(evaluator);
         const string source = "{% for item in items %}{{ loop.index }}:{{ item }};{% else %}empty{% endfor %}";
         ParsedTemplate parsed = templates.Parse(source, Cancellation);
-        var first = new Dictionary<string, object?> { ["items"] = new[] { "Sam", "Lee" } };
-        var second = new Dictionary<string, object?> { ["items"] = Array.Empty<string>() };
+        var first = new Dictionary<string, Value> { ["items"] = Value.From(new[] { "Sam", "Lee" }) };
+        var second = new Dictionary<string, Value> { ["items"] = Value.From(Array.Empty<string>()) };
 
         Assert.Equal("1:Sam;2:Lee;", templates.Evaluate(parsed, first, Cancellation));
         Assert.Equal("empty", templates.Evaluate(parsed, second, Cancellation));
@@ -76,10 +76,10 @@ public sealed class TemplateEngineTests
         var templates = new TemplateEngine(evaluator);
         const string source = "{% for item in items %}{{item}}{% endfor %}";
         ParsedTemplate template = templates.Parse(source, Cancellation);
-        var oneItem = new Dictionary<string, object?> { ["items"] = new[] { 7 } };
-        var twoItems = new Dictionary<string, object?> { ["items"] = new[] { 7, 8 } };
+        var oneItem = new Dictionary<string, Value> { ["items"] = Value.From(new[] { 7 }) };
+        var twoItems = new Dictionary<string, Value> { ["items"] = Value.From(new[] { 7, 8 }) };
 
-        string Render(IReadOnlyDictionary<string, object?> context) => parsed
+        string Render(IReadOnlyDictionary<string, Value> context) => parsed
             ? templates.Evaluate(template, context, Cancellation)
             : templates.Evaluate(source, context, Cancellation);
 

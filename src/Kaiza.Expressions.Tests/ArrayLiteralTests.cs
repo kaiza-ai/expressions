@@ -5,7 +5,7 @@ namespace Kaiza.Expressions.Tests;
 public sealed class ArrayLiteralTests
 {
     private readonly ExpressionEvaluator _evaluator = new();
-    private readonly IReadOnlyDictionary<string, object?> _emptyContext = new Dictionary<string, object?>();
+    private readonly IReadOnlyDictionary<string, Value> _emptyContext = new Dictionary<string, Value>();
 
     [Theory]
     [InlineData("sum([1, 2, 3])", 6)]
@@ -15,7 +15,7 @@ public sealed class ArrayLiteralTests
     [InlineData("[] | sum", 0)]
     public void AggregatesArrayLiteralsWithoutContextValues(string expression, int expected)
     {
-        Assert.Equal((decimal)expected, Assert.IsType<decimal>(_evaluator.Evaluate(expression, _emptyContext, TestContext.Current.CancellationToken)));
+        Assert.Equal((decimal)expected, Assert.IsType<Value.DecimalValue>(_evaluator.Evaluate(expression, _emptyContext, TestContext.Current.CancellationToken)).Data);
     }
 
     [Theory]
@@ -23,7 +23,7 @@ public sealed class ArrayLiteralTests
     [InlineData("[] | count")]
     public void CountsEmptyArrayLiterals(string expression)
     {
-        Assert.Equal(0, Assert.IsType<int>(_evaluator.Evaluate(expression, _emptyContext, TestContext.Current.CancellationToken)));
+        Assert.Equal(0, Assert.IsType<Value.IntegerValue>(_evaluator.Evaluate(expression, _emptyContext, TestContext.Current.CancellationToken)).Data);
     }
 
     [Theory]
@@ -37,22 +37,22 @@ public sealed class ArrayLiteralTests
     [Fact]
     public void EvaluatesArrayElementsAsExpressionsInOrder()
     {
-        var context = new Dictionary<string, object?>
+        var context = new Dictionary<string, Value>
         {
-            ["val"] = 2,
-            ["items"] = new[] { 3 }
+            ["val"] = Value.From(2),
+            ["items"] = Value.From(new[] { 3 })
         };
 
-        object?[] result = Assert.IsType<object?[]>(
-            _evaluator.Evaluate("[val + items[0], 'a,b' | upper, sum([1, 2]), null]", context, TestContext.Current.CancellationToken));
+        var result = Assert.IsType<Value.ArrayValue>(
+            _evaluator.Evaluate("[val + items[0], 'a,b' | upper, sum([1, 2]), null]", context, TestContext.Current.CancellationToken)).Data;
 
-        Assert.Equal(new object?[] { 5m, "A,B", 3m, null }, result);
+        Assert.Equal(new[] { Value.From(5), Value.From("A,B"), Value.From(3m), Value.Null }, result);
     }
 
     [Fact]
     public void ReturnsAnEmptyArrayForAnEmptyLiteral()
     {
-        Assert.Empty(Assert.IsType<object?[]>(_evaluator.Evaluate("[]", _emptyContext, TestContext.Current.CancellationToken)));
+        Assert.Empty(Assert.IsType<Value.ArrayValue>(_evaluator.Evaluate("[]", _emptyContext, TestContext.Current.CancellationToken)).Data);
     }
 
     [Theory]

@@ -11,11 +11,12 @@ internal static class DateFunctions
         evaluator.RegisterFunction("addDays", AddDays);
     }
 
-    private static object ParseDate(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget)
+    private static Value ParseDate(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
     {
-        if (input is not string text || arguments.Count > 1)
+        if (arguments.Count > 1)
             throw new InvalidOperationException("parseDate requires a string input and accepts one optional format.");
 
+        string text = FunctionArguments.RequireText("parseDate", input);
         string? format = arguments.Count == 0 ? null : RequireFormat("parseDate", arguments[0]);
         budget.ChargeSteps((long)text.Length + (format?.Length ?? 0));
 
@@ -28,46 +29,35 @@ internal static class DateFunctions
         if (!parsed)
             throw new FormatException("parseDate could not parse the input as a date.");
 
-        return date;
+        return Value.From(date);
     }
 
-    private static object FormatDate(object? input, IReadOnlyList<object?> arguments, EvaluationBudget budget)
+    private static Value FormatDate(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
     {
-        if (arguments.Count != 1)
-            throw new InvalidOperationException("formatDate requires one format argument.");
-
+        FunctionArguments.RequireCount("formatDate", arguments, 1);
         string format = RequireFormat("formatDate", arguments[0]);
         budget.ChargeSteps(format.Length);
-        return input switch
-        {
-            DateOnly date => date.ToString(format, CultureInfo.InvariantCulture),
-            DateTime date => date.ToString(format, CultureInfo.InvariantCulture),
-            DateTimeOffset date => date.ToString(format, CultureInfo.InvariantCulture),
-            _ => throw new InvalidOperationException("formatDate requires a date input.")
-        };
+        DateTimeOffset date = FunctionArguments.Require<Value.DateTimeValue>("formatDate", input, "a date").Data;
+        return Value.From(date.ToString(format, CultureInfo.InvariantCulture));
     }
 
-    private static object AddDays(object? input, IReadOnlyList<object?> arguments)
+    private static Value AddDays(Value input, IReadOnlyList<Value> arguments)
     {
-        if (arguments.Count != 1)
-            throw new InvalidOperationException("addDays requires one day count argument.");
+        FunctionArguments.RequireCount("addDays", arguments, 1);
 
-        decimal days = ExpressionNumbers.RequireNumber(arguments[0]);
+        decimal days = ValueOperations.RequireNumber(arguments[0]);
         if (days < int.MinValue || days > int.MaxValue || decimal.Truncate(days) != days)
             throw new InvalidOperationException("addDays requires a signed 32-bit whole number of days.");
 
-        int count = (int)days;
-        return input switch
-        {
-            DateOnly date => date.AddDays(count),
-            DateTime date => date.AddDays(count),
-            DateTimeOffset date => date.AddDays(count),
-            _ => throw new InvalidOperationException("addDays requires a date input.")
-        };
+        DateTimeOffset date = FunctionArguments.Require<Value.DateTimeValue>("addDays", input, "a date").Data;
+        return Value.From(date.AddDays((int)days));
     }
 
-    private static string RequireFormat(string name, object? value) =>
-        value is string { Length: > 0 } format
+    private static string RequireFormat(string name, Value value)
+    {
+        string format = FunctionArguments.RequireText(name, value);
+        return format.Length > 0
             ? format
             : throw new InvalidOperationException($"{name} requires a non-empty format string.");
+    }
 }
