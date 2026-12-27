@@ -127,7 +127,7 @@ public sealed class ExpressionEvaluator
     /// String literals are enclosed in single or double quotes and support backslash escapes
     /// for quotes, backslash, newline, carriage return, and tab.
     /// Array literals contain comma-separated expressions in brackets. <c>[]</c> is an empty array.
-    /// Dot notation follows object properties from a context variable.
+    /// Dot notation follows object properties from an expression result.
     /// Null-safe member access (<c>?.</c>) returns null for the rest of a path if its receiver is null.
     /// Null coalescing (<c>??</c>) evaluates its right operand only when the left operand is null.
     /// Brackets index arrays using zero-based whole numbers.
@@ -205,7 +205,9 @@ public sealed class ExpressionEvaluator
 
     internal Value EvaluateNode(ExpressionNode node, IReadOnlyContext context, EvaluationBudget budget)
     {
-        budget.ChargeSteps();
+        // An access path charges for its receiver and each evaluated segment.
+        if (node is not AccessPathNode)
+            budget.ChargeSteps();
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw new InvalidOperationException("The expression is too deeply nested to evaluate.");
 
@@ -213,7 +215,8 @@ public sealed class ExpressionEvaluator
         {
             LiteralNode literal => literal.Value,
             ArrayLiteralNode array => EvaluateArrayLiteral(array, context, budget),
-            VariableNode variable => EvaluateVariable(variable, context, budget),
+            VariableNode variable => GetVariable(variable.Name, context),
+            AccessPathNode path => EvaluateAccessPath(path, context, budget),
             UnaryNode unary => ValueOperations.Unary(unary.Operator, EvaluateNode(unary.Operand, context, budget)),
             BinaryNode binary => EvaluateBinary(binary, context, budget),
             FunctionCallNode call => EvaluateFunctionCall(call, context, budget),
@@ -230,11 +233,11 @@ public sealed class ExpressionEvaluator
         return new Value.ArrayValue(values.MoveToImmutable());
     }
 
-    private Value EvaluateVariable(VariableNode variable, IReadOnlyContext context, EvaluationBudget budget)
+    private Value EvaluateAccessPath(AccessPathNode path, IReadOnlyContext context, EvaluationBudget budget)
     {
-        Value value = GetVariable(variable.Name, context);
+        Value value = EvaluateNode(path.Receiver, context, budget);
 
-        foreach (ContextAccess access in variable.Path)
+        foreach (AccessSegment access in path.Segments)
         {
             budget.ChargeSteps();
             if (value.Kind == ValueKind.Null && access is MemberAccess { NullSafe: true })
@@ -244,7 +247,7 @@ public sealed class ExpressionEvaluator
             {
                 MemberAccess member => ValueOperations.GetMember(value, member.Name),
                 IndexAccess index => ValueOperations.GetItem(value, EvaluateNode(index.Index, context, budget)),
-                _ => throw new InvalidOperationException("Unknown context access.")
+                _ => throw new InvalidOperationException("Unknown path access.")
             };
         }
 

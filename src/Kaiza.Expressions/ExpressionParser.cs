@@ -25,7 +25,7 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw Expected("a less deeply nested expression");
 
-        ExpressionNode left = ParseOperand();
+        ExpressionNode left = ParseAccessPath(ParseOperand());
         for (int precedence = GetPrecedence(_current.Kind);
              precedence >= minimumPrecedence;
              precedence = GetPrecedence(_current.Kind))
@@ -161,13 +161,17 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
     {
         Token root = Advance();
         string name = source.Substring(root.Position, root.Length);
-        if (_current.Kind == TokenKind.OpenParenthesis)
-            return ParseFunctionCall(name);
+        return _current.Kind == TokenKind.OpenParenthesis
+            ? ParseFunctionCall(name)
+            : new VariableNode(name);
+    }
 
+    private ExpressionNode ParseAccessPath(ExpressionNode receiver)
+    {
         if (!IsPathAccess(_current.Kind))
-            return new VariableNode(name, Array.Empty<ContextAccess>());
+            return receiver;
 
-        var path = new List<ContextAccess>();
+        var path = new List<AccessSegment>();
         while (IsPathAccess(_current.Kind))
         {
             TokenKind access = Advance().Kind;
@@ -189,7 +193,7 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
             path.Add(new MemberAccess(source.Substring(member.Position, member.Length), access == TokenKind.NullSafeDot));
         }
 
-        return new VariableNode(name, path);
+        return new AccessPathNode(receiver, path);
     }
 
     private static bool IsPathAccess(TokenKind kind) =>

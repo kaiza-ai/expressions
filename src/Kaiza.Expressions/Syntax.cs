@@ -6,13 +6,15 @@ internal sealed record LiteralNode(Value Value) : ExpressionNode;
 
 internal sealed record ArrayLiteralNode(IReadOnlyList<ExpressionNode> Elements) : ExpressionNode;
 
-internal sealed record VariableNode(string Name, IReadOnlyList<ContextAccess> Path) : ExpressionNode;
+internal sealed record VariableNode(string Name) : ExpressionNode;
 
-internal abstract record ContextAccess;
+internal sealed record AccessPathNode(ExpressionNode Receiver, IReadOnlyList<AccessSegment> Segments) : ExpressionNode;
 
-internal sealed record MemberAccess(string Name, bool NullSafe) : ContextAccess;
+internal abstract record AccessSegment;
 
-internal sealed record IndexAccess(ExpressionNode Index) : ContextAccess;
+internal sealed record MemberAccess(string Name, bool NullSafe) : AccessSegment;
+
+internal sealed record IndexAccess(ExpressionNode Index) : AccessSegment;
 
 internal sealed record UnaryNode(TokenKind Operator, ExpressionNode Operand) : ExpressionNode;
 

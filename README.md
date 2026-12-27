@@ -70,6 +70,7 @@ Value restored = JsonSerializer.Deserialize<Value>(json, options)!;
 | Dictionary indexing with literal or computed string keys | `headers['content-type']` or `headers[key]` |
 | Null-safe access and fallback values | `order.customer?.name ?? 'Guest'` |
 | Zero-based array indexing | `order.items[val - 4].price` |
+| Member and index access on expression results | `first(order.items).name`, `[1, 2][0]`, or `(order.items \| first).price` |
 | Comparisons and Boolean logic | `val >= 1 && !(val >= 10)` |
 | Date comparisons | `order.dueDate < cutoff` |
 | Direct function calls | `len(substr('abcdef', 1, 5))` |
@@ -79,12 +80,13 @@ Value restored = JsonSerializer.Deserialize<Value>(json, options)!;
 - Whole-number literals use Integer within the signed 64-bit range. Literals with a decimal point or a larger magnitude use Decimal within its range.
 - Integer addition, subtraction, multiplication, and negation use checked `long` arithmetic. Mixed arithmetic promotes to `decimal`, and division always returns Decimal. Arithmetic uses .NET decimal precision and rounding, including for non-terminating quotients. Overflow raises `OverflowException`. Division by zero raises `DivideByZeroException`.
 - Comparisons use `==`, `!=`, `<`, `<=`, `>`, and `>=`. Equality is structural, uses ordinal string comparison, and treats incompatible kinds as unequal. Ordered comparisons accept two numbers, two dates, or two durations. Ordering incompatible operands and using Null in arithmetic or Boolean operations raise `InvalidOperationException`.
-- Boolean operators require Boolean operands. `&&` and `||` short-circuit. Unary operators bind before pipes, pipes before binary arithmetic, and comparisons before `&&` and `||`. Use parentheses to group an expression.
+- Boolean operators require Boolean operands. `&&` and `||` short-circuit. Member and index access bind before unary operators, unary operators before pipes, pipes before binary arithmetic, and comparisons before `&&` and `||`. Use parentheses to group an expression.
 - Literals include `true`, `false`, `null`, and single- or double-quoted strings. Strings support backslash escapes for quotes, backslashes, newline, carriage return, and tab.
 - Array literals can contain expressions and other arrays. `[]` creates an empty array.
 - Object keys are case-sensitive. Missing variables and properties raise `KeyNotFoundException`. Array indexes must be whole numbers. Negative or out-of-bounds indexes raise `ArgumentOutOfRangeException`, and other invalid index types raise `InvalidOperationException`.
 - Dictionary brackets accept string keys, including keys with spaces, hyphens, or dots. A present key can return `null`. A missing key raises `KeyNotFoundException`.
-- `?.` returns `null` and skips the rest of the context path when its receiver is `null`. Use it at each hop that may have a null receiver, as in `order?.customer?.name`. A missing member on a non-null receiver still raises `KeyNotFoundException`.
+- Access can follow a literal, a function call, or a parenthesized expression, as in `[1, 2][0]`, `first(order.items)['name']`, and `(order.items | first).price`. Group a pipeline in parentheses to access its result. The same syntax works in templates, for example `{{ first(order.items).name }}`.
+- `?.` returns `null` and skips the rest of the access chain when its receiver is `null`. Use it at each hop that may have a null receiver, as in `order?.customer?.name`. Parentheses end a chain, so `(order?.customer)?.name` starts a new null-safe access. A missing member on a non-null receiver still raises `KeyNotFoundException`.
 - `??` evaluates the right operand only when the left operand is `null`. Values such as `false`, `0`, and `''` are kept. `??` binds after the other binary operators and pipes, and chains from right to left.
 
 ### Dates and durations
