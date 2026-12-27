@@ -35,6 +35,7 @@ internal enum TokenKind
     End,
     Number,
     String,
+    Date,
     Identifier,
     True,
     False,

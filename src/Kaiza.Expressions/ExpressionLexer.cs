@@ -22,6 +22,8 @@ internal sealed class ExpressionLexer(string source, CancellationToken cancellat
         char character = source[_position++];
         if (character is '\'' or '"')
             return ReadString(character, start);
+        if (character == '@' && Match('\''))
+            return ReadString('\'', start, TokenKind.Date);
 
         TokenKind kind;
 
@@ -75,7 +77,7 @@ internal sealed class ExpressionLexer(string source, CancellationToken cancellat
         return new Token(kind, start, _position - start);
     }
 
-    private Token ReadString(char quote, int start)
+    private Token ReadString(char quote, int start, TokenKind kind = TokenKind.String)
     {
         var value = new StringBuilder();
         while (_position < source.Length)
@@ -83,12 +85,13 @@ internal sealed class ExpressionLexer(string source, CancellationToken cancellat
             cancellationToken.ThrowIfCancellationRequested();
             char character = source[_position++];
             if (character == quote)
-                return new Token(TokenKind.String, start, _position - start, value.ToString());
+                return new Token(kind, start, _position - start, value.ToString());
 
             value.Append(character == '\\' ? ReadEscape() : character);
         }
 
-        throw new SourceSyntaxException("Unterminated string literal", start, _position - start);
+        string literal = kind == TokenKind.Date ? "date" : "string";
+        throw new SourceSyntaxException($"Unterminated {literal} literal", start, _position - start);
     }
 
     private char ReadEscape()

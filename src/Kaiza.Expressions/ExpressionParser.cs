@@ -7,6 +7,8 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
 {
     private const int PipePrecedence = 8;
     private const int UnaryPrecedence = 9;
+    private static readonly string[] TimestampFormats =
+        ["yyyy-MM-dd'T'HH:mmK", "yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK"];
     private readonly ExpressionLexer _lexer = new(source, cancellationToken);
     private Token _current;
 
@@ -189,6 +191,8 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
             case TokenKind.String:
                 Advance();
                 return new LiteralNode(Value.From(token.StringValue));
+            case TokenKind.Date:
+                return ParseDateLiteral(token);
             case TokenKind.Identifier:
                 return ParseNamedOperand();
             case TokenKind.True:
@@ -201,6 +205,46 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
             default:
                 throw Expected("an operand");
         }
+    }
+
+    private LiteralNode ParseDateLiteral(Token token)
+    {
+        ReadOnlySpan<char> text = token.StringValue.AsSpan();
+        const DateTimeStyles styles = DateTimeStyles.AssumeUniversal;
+        DateTimeOffset date;
+        if (text.Length == 10)
+        {
+            if (!DateTimeOffset.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, styles, out date))
+                throw new SourceSyntaxException("Invalid date literal. Expected yyyy-MM-dd", token.Position, token.Length);
+        }
+        else
+        {
+            int offsetStart = GetTimestampOffsetStart(text);
+            if (offsetStart < 16 || text[10] != 'T' || text[offsetStart - 1] == '.' ||
+                !DateTimeOffset.TryParseExact(text, TimestampFormats, CultureInfo.InvariantCulture, styles, out date))
+            {
+                throw new SourceSyntaxException("Invalid date literal. Expected a date or an ISO timestamp with Z or ±HH:mm",
+                    token.Position, token.Length);
+            }
+        }
+
+        Advance();
+        return new LiteralNode(Value.From(date));
+    }
+
+    private static int GetTimestampOffsetStart(ReadOnlySpan<char> text)
+    {
+        if (!text.IsEmpty && text[^1] == 'Z')
+            return text.Length - 1;
+
+        if (text.Length >= 6 && text[^6] is '+' or '-' && text[^3] == ':' &&
+            char.IsAsciiDigit(text[^5]) && char.IsAsciiDigit(text[^4]) &&
+            char.IsAsciiDigit(text[^2]) && char.IsAsciiDigit(text[^1]))
+        {
+            return text.Length - 6;
+        }
+
+        return -1;
     }
 
     private ExpressionNode ParseNamedOperand()

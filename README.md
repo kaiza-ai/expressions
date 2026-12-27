@@ -72,7 +72,7 @@ Value restored = JsonSerializer.Deserialize<Value>(json, options)!;
 | Zero-based array indexing | `order.items[val - 4].price` |
 | Member and index access on expression results | `first(order.items).name`, `[1, 2][0]`, or `(order.items \| first).price` |
 | Comparisons and Boolean logic | `val >= 1 && !(val >= 10)` |
-| Date comparisons | `order.dueDate < cutoff` |
+| Date literals and comparisons | `order.dueDate < @'2026-01-01'` |
 | Direct function calls | `len(substr('abcdef', 1, 5))` |
 | Function pipelines | `'abcdef' \| substr(1, 5) \| len` |
 | Array literals and aggregates | `sum([1, 2, 3])` or `[1, 2, 3] \| average` |
@@ -98,6 +98,16 @@ With the quick-start context, `{customer: name, "queue number": val + 1, flags: 
 Property values are evaluated in source order. The resulting object has case-sensitive keys, and its property order is unspecified. For example, the template `{{ {customer: name} }}` renders as `{"customer":"Sam"}`.
 
 ### Dates and durations
+
+Use `@'yyyy-MM-dd'` for a date literal at midnight UTC. Timestamps use `T` between the date and time and require either `Z` for UTC or a signed offset in `±HH:mm` form. Hours and minutes are required. Seconds are optional and can have one to seven fractional digits. A literal produces a DateTime value. Use `parseDate` to convert date strings supplied at runtime.
+
+| Expression | Result |
+| --- | --- |
+| `@'2026-01-01'` | `2026-01-01T00:00:00+00:00` |
+| `@'2026-01-01T09:30Z' == @'2026-01-01T15:00:00+05:30'` | `true` |
+| `@'2026-01-01T09:30:00+05:30' \| addDuration('01:30')` | `2026-01-01T11:00:00+05:30` |
+
+In a template, `{{ @'2026-01-01' | formatDate('yyyy-MM-dd') }}` renders as `2026-01-01`.
 
 Dates compare by UTC instant. Durations compare by tick count. Two durations can be added or subtracted, and unary minus negates a duration. Adding a duration to a date or subtracting one from a date preserves the timestamp's offset. Subtracting two dates returns the elapsed duration between their UTC instants. Out-of-range timestamp arithmetic raises `ArgumentOutOfRangeException`, and duration overflow raises `OverflowException`.
 
