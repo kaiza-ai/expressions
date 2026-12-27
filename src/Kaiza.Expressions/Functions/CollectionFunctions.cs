@@ -15,12 +15,11 @@ internal static class CollectionFunctions
         };
     }
 
-    internal static Value ArrayContains(ImmutableArray<Value> items, Value search, CancellationToken cancellationToken)
+    internal static Value ArrayContains(ImmutableArray<Value> items, Value search)
     {
         foreach (Value item in items)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (ValueOperations.AreEqual(item, search, cancellationToken))
+            if (ValueOperations.AreEqual(item, search))
                 return Value.From(true);
         }
 
@@ -33,17 +32,17 @@ internal static class CollectionFunctions
     internal static Value Last(Value input, IReadOnlyList<Value> arguments) =>
         GetEndpoint("last", input, arguments, fromEnd: true);
 
-    internal static Value Sum(Value input, IReadOnlyList<Value> arguments, CancellationToken cancellationToken) =>
-        Value.From(GetNumbers("sum", input, arguments, cancellationToken).Sum());
+    internal static Value Sum(Value input, IReadOnlyList<Value> arguments) =>
+        Value.From(GetNumbers("sum", input, arguments).Sum());
 
-    internal static Value Min(Value input, IReadOnlyList<Value> arguments, CancellationToken cancellationToken) =>
-        Value.From(GetNumbers("min", input, arguments, cancellationToken).Min());
+    internal static Value Min(Value input, IReadOnlyList<Value> arguments) =>
+        Value.From(GetNumbers("min", input, arguments).Min());
 
-    internal static Value Max(Value input, IReadOnlyList<Value> arguments, CancellationToken cancellationToken) =>
-        Value.From(GetNumbers("max", input, arguments, cancellationToken).Max());
+    internal static Value Max(Value input, IReadOnlyList<Value> arguments) =>
+        Value.From(GetNumbers("max", input, arguments).Max());
 
-    internal static Value Average(Value input, IReadOnlyList<Value> arguments, CancellationToken cancellationToken) =>
-        Value.From(GetNumbers("average", input, arguments, cancellationToken).Average());
+    internal static Value Average(Value input, IReadOnlyList<Value> arguments) =>
+        Value.From(GetNumbers("average", input, arguments).Average());
 
     internal static Value Get(Value input, IReadOnlyList<Value> arguments)
     {
@@ -57,19 +56,12 @@ internal static class CollectionFunctions
         return Value.From(properties.ContainsKey(key));
     }
 
-    internal static Value Keys(Value input, IReadOnlyList<Value> arguments, CancellationToken cancellationToken)
+    internal static Value Keys(Value input, IReadOnlyList<Value> arguments)
     {
         FunctionArguments.RequireCount("keys", arguments, 0);
         var obj = FunctionArguments.Require<Value.ObjectValue>("keys", input, "an object");
 
-        var keys = ImmutableArray.CreateBuilder<Value>(obj.Data.Count);
-        foreach (string key in obj.Data.Keys)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            keys.Add(Value.From(key));
-        }
-
-        return new Value.ArrayValue(keys.MoveToImmutable());
+        return Value.Array(obj.Data.Keys.Select(Value.From));
     }
 
     private static (ImmutableDictionary<string, Value> Properties, string Key) RequireObjectLookup(
@@ -80,15 +72,8 @@ internal static class CollectionFunctions
         return (obj.Data, FunctionArguments.RequireText(name, arguments[0]));
     }
 
-    private static IEnumerable<decimal> GetNumbers(string name, Value input, IReadOnlyList<Value> arguments,
-        CancellationToken cancellationToken)
-    {
-        foreach (Value item in RequireArray(name, input, arguments))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            yield return ValueOperations.RequireNumber(item);
-        }
-    }
+    private static IEnumerable<decimal> GetNumbers(string name, Value input, IReadOnlyList<Value> arguments) =>
+        RequireArray(name, input, arguments).Select(ValueOperations.RequireNumber);
 
     private static Value GetEndpoint(
         string name, Value input, IReadOnlyList<Value> arguments, bool fromEnd)

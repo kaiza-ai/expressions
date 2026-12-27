@@ -18,10 +18,10 @@ internal static class ConversionFunctions
         throw new InvalidOperationException("toNumber requires a number, Boolean, or numeric string.");
     }
 
-    internal static Value ToText(Value input, IReadOnlyList<Value> arguments, CancellationToken cancellationToken)
+    internal static Value ToText(Value input, IReadOnlyList<Value> arguments)
     {
         FunctionArguments.RequireCount("toString", arguments, 0);
-        return Value.From(ValueText.Format(input, cancellationToken));
+        return Value.From(ValueText.Format(input));
     }
 
     internal static Value ToBoolean(Value input, IReadOnlyList<Value> arguments)

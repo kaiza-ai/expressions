@@ -33,9 +33,7 @@ namespace Kaiza.Expressions;
 /// </remarks>
 public sealed class ExpressionEvaluator
 {
-    internal delegate Value CancellableFunction(Value input, IReadOnlyList<Value> arguments, CancellationToken cancellationToken);
-
-    private readonly ConcurrentDictionary<string, CancellableFunction> _functions =
+    private readonly ConcurrentDictionary<string, ExpressionFunction> _functions =
         new(StringComparer.Ordinal);
     private readonly EvaluationLimits _limits;
 
@@ -66,11 +64,6 @@ public sealed class ExpressionEvaluator
     public void RegisterFunction(string name, ExpressionFunction function)
     {
         ArgumentNullException.ThrowIfNull(function);
-        RegisterCancellableFunction(name, (input, arguments, _) => function(input, arguments));
-    }
-
-    internal void RegisterCancellableFunction(string name, CancellableFunction function)
-    {
         ArgumentNullException.ThrowIfNull(name);
 
         if (!ExpressionLexer.IsIdentifier(name))
@@ -272,7 +265,7 @@ public sealed class ExpressionEvaluator
             arguments[index] = EvaluateNode(call.Arguments[index + 1], context, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
-        Value result = function(input, arguments, cancellationToken);
+        Value result = function(input, arguments);
         cancellationToken.ThrowIfCancellationRequested();
         return result ?? throw new InvalidOperationException($"Function '{call.Name}' returned a CLR null. Return Value.Null instead.");
     }

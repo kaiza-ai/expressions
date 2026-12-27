@@ -7,10 +7,10 @@ namespace Kaiza.Expressions;
 
 internal static class ValueText
 {
-    internal static string Format(Value value, CancellationToken cancellationToken)
+    internal static string Format(Value value)
     {
         var result = new StringBuilder();
-        Append(result, value, cancellationToken);
+        Append(result, value, CancellationToken.None);
         return result.ToString();
     }
 

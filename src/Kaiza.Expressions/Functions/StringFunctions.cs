@@ -1,6 +1,3 @@
-using System.Collections.Immutable;
-using System.Text;
-
 namespace Kaiza.Expressions.Functions;
 
 internal static class StringFunctions
@@ -46,47 +43,23 @@ internal static class StringFunctions
         return Value.From(text.Contains(substring, StringComparison.Ordinal));
     }
 
-    internal static Value Split(Value input, IReadOnlyList<Value> arguments, CancellationToken cancellationToken)
+    internal static Value Split(Value input, IReadOnlyList<Value> arguments)
     {
         string text = RequireInput("split", input, arguments, 1);
         string separator = FunctionArguments.RequireText("split", arguments[0]);
         if (separator.Length == 0)
             throw new InvalidOperationException("split requires a non-empty separator.");
 
-        var parts = ImmutableArray.CreateBuilder<Value>();
-        int start = 0;
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            int match = text.IndexOf(separator, start, StringComparison.Ordinal);
-            int end = match < 0 ? text.Length : match;
-            int length = end - start;
-            parts.Add(Value.From(text.Substring(start, length)));
-
-            if (match < 0)
-                return new Value.ArrayValue(parts.ToImmutable());
-
-            start = match + separator.Length;
-        }
+        return Value.Array(text.Split(separator, StringSplitOptions.None).Select(Value.From));
     }
 
-    internal static Value Join(Value input, IReadOnlyList<Value> arguments, CancellationToken cancellationToken)
+    internal static Value Join(Value input, IReadOnlyList<Value> arguments)
     {
         FunctionArguments.RequireCount("join", arguments, 1);
         var array = FunctionArguments.Require<Value.ArrayValue>("join", input, "an array");
         string separator = FunctionArguments.RequireText("join", arguments[0]);
 
-        var result = new StringBuilder();
-        for (int index = 0; index < array.Data.Length; index++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            string item = FunctionArguments.RequireText("join", array.Data[index]);
-            if (index > 0)
-                result.Append(separator);
-            result.Append(item);
-        }
-
-        return Value.From(result.ToString());
+        return Value.From(string.Join(separator, array.Data.Select(item => FunctionArguments.RequireText("join", item))));
     }
 
     internal static Value StartsWith(Value input, IReadOnlyList<Value> arguments) =>

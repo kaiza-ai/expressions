@@ -350,7 +350,7 @@ string output = limitedTemplates.Evaluate("Hello {{ name }}", context, cancellat
 Value value = limited.Evaluate("val + 1", context, cancellation.Token);
 ~~~
 
-Cancellation throws `OperationCanceledException`. It is cooperative. A synchronous custom function must return before the evaluator can resume checking the token. CLR collection snapshots are taken before evaluation.
+Cancellation is cooperative and throws `OperationCanceledException`. The evaluator checks the token before and after built-in and custom function calls. CLR collection snapshots are taken before evaluation.
 
 ## Build and test
 

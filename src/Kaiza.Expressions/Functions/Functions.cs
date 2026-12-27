@@ -10,8 +10,8 @@ internal static class Functions
         evaluator.RegisterFunction("upper", StringFunctions.Upper);
         evaluator.RegisterFunction("lower", StringFunctions.Lower);
         evaluator.RegisterFunction("replace", StringFunctions.Replace);
-        evaluator.RegisterCancellableFunction("split", StringFunctions.Split);
-        evaluator.RegisterCancellableFunction("join", StringFunctions.Join);
+        evaluator.RegisterFunction("split", StringFunctions.Split);
+        evaluator.RegisterFunction("join", StringFunctions.Join);
         evaluator.RegisterFunction("startsWith", StringFunctions.StartsWith);
         evaluator.RegisterFunction("endsWith", StringFunctions.EndsWith);
 
@@ -32,30 +32,30 @@ internal static class Functions
         evaluator.RegisterFunction("totalSeconds", DurationFunctions.TotalSeconds);
 
         evaluator.RegisterFunction("count", CollectionFunctions.Count);
-        evaluator.RegisterCancellableFunction("contains", Contains);
+        evaluator.RegisterFunction("contains", Contains);
         evaluator.RegisterFunction("first", CollectionFunctions.First);
         evaluator.RegisterFunction("last", CollectionFunctions.Last);
-        evaluator.RegisterCancellableFunction("sum", CollectionFunctions.Sum);
-        evaluator.RegisterCancellableFunction("min", CollectionFunctions.Min);
-        evaluator.RegisterCancellableFunction("max", CollectionFunctions.Max);
-        evaluator.RegisterCancellableFunction("average", CollectionFunctions.Average);
+        evaluator.RegisterFunction("sum", CollectionFunctions.Sum);
+        evaluator.RegisterFunction("min", CollectionFunctions.Min);
+        evaluator.RegisterFunction("max", CollectionFunctions.Max);
+        evaluator.RegisterFunction("average", CollectionFunctions.Average);
         evaluator.RegisterFunction("get", CollectionFunctions.Get);
         evaluator.RegisterFunction("hasKey", CollectionFunctions.HasKey);
-        evaluator.RegisterCancellableFunction("keys", CollectionFunctions.Keys);
+        evaluator.RegisterFunction("keys", CollectionFunctions.Keys);
 
         evaluator.RegisterFunction("toNumber", ConversionFunctions.ToNumber);
-        evaluator.RegisterCancellableFunction("toString", ConversionFunctions.ToText);
+        evaluator.RegisterFunction("toString", ConversionFunctions.ToText);
         evaluator.RegisterFunction("toBoolean", ConversionFunctions.ToBoolean);
     }
 
-    private static Value Contains(Value input, IReadOnlyList<Value> arguments, CancellationToken cancellationToken)
+    private static Value Contains(Value input, IReadOnlyList<Value> arguments)
     {
         FunctionArguments.RequireCount("contains", arguments, 1);
         Value search = arguments[0];
         return input switch
         {
             Value.StringValue text => StringFunctions.StringContains(text.Data, search),
-            Value.ArrayValue array => CollectionFunctions.ArrayContains(array.Data, search, cancellationToken),
+            Value.ArrayValue array => CollectionFunctions.ArrayContains(array.Data, search),
             _ => throw new InvalidOperationException($"contains requires a string or array, got {input.Kind}.")
         };
     }

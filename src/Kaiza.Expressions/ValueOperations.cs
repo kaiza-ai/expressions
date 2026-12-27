@@ -122,7 +122,7 @@ internal static class ValueOperations
         _ => throw new InvalidOperationException($"Cannot order {left.Kind} and {right.Kind} values.")
     };
 
-    internal static bool AreEqual(Value left, Value right, CancellationToken cancellationToken)
+    internal static bool AreEqual(Value left, Value right, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (ReferenceEquals(left, right))
