@@ -100,7 +100,7 @@ public sealed class NullHandlingTests
     [InlineData("order? .customer", 5, 1)]
     public void ReportsInvalidNullHandlingSyntax(string expression, int start, int length)
     {
-        ValidationDiagnostic error = Assert.Single(_evaluator.ValidateExpression(expression, Cancellation));
+        ValidationDiagnostic error = Assert.Single(_evaluator.Validate(expression, Cancellation));
         Assert.Equal(new SourceSpan(start, length), error.Span);
     }
 }

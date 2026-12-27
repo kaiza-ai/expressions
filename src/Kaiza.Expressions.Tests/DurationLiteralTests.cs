@@ -21,11 +21,11 @@ public sealed class DurationLiteralTests
         string expression = $"#'{text}'";
         Value expected = Value.From(TimeSpan.FromTicks(expectedTicks));
 
-        Assert.Empty(_evaluator.ValidateExpression(expression, Cancellation));
+        Assert.Empty(_evaluator.Validate(expression, Cancellation));
         Assert.Equal(expected, _evaluator.Evaluate(expression, EmptyContext, Cancellation));
         Assert.Equal(expected, _evaluator.Evaluate($"parseDuration('{text}')", EmptyContext, Cancellation));
         Assert.Equal(expected,
-            _evaluator.EvaluateParsedExpression(_evaluator.ParseExpression(expression, Cancellation), EmptyContext, Cancellation));
+            _evaluator.Evaluate(_evaluator.Parse(expression, Cancellation), EmptyContext, Cancellation));
     }
 
     [Theory]
@@ -58,11 +58,11 @@ public sealed class DurationLiteralTests
     [InlineData("#'01:30")]
     public void RejectsInvalidDurationLiteralsDuringParsing(string expression)
     {
-        ValidationDiagnostic error = Assert.Single(_evaluator.ValidateExpression(expression, Cancellation));
+        ValidationDiagnostic error = Assert.Single(_evaluator.Validate(expression, Cancellation));
 
         Assert.Equal(new SourceSpan(0, expression.Length), error.Span);
         Assert.Contains("duration literal", error.Message);
-        Assert.Throws<FormatException>(() => _evaluator.ParseExpression(expression, Cancellation));
+        Assert.Throws<FormatException>(() => _evaluator.Parse(expression, Cancellation));
         Assert.Throws<FormatException>(() => _evaluator.Evaluate(expression, EmptyContext, Cancellation));
     }
 

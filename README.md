@@ -318,7 +318,7 @@ This renders `ABC`. Raw block tags also accept trim markers. For example, `{% ra
 
 ## Validate before running
 
-Use `ExpressionEvaluator.ValidateExpression(source)` and `TemplateEngine.Validate(source)` to check syntax without supplying a context or running functions. Both return a list of diagnostics. An empty list means the source passed validation.
+Use `ExpressionEvaluator.Validate(source)` and `TemplateEngine.Validate(source)` to check syntax without supplying a context or running functions. Both return a list of diagnostics. An empty list means the source passed validation.
 
 ~~~csharp
 foreach (var diagnostic in templates.Validate("Hello {{ name + }}"))
@@ -333,19 +333,19 @@ Template validation checks expressions in every branch and reports errors in ind
 
 ## Parse once, evaluate repeatedly
 
-Use `ParseExpression` on the evaluator or `Parse` on the template engine to prepare reusable syntax. Pass the result and a context to `ExpressionEvaluator.EvaluateParsedExpression` or `TemplateEngine.Evaluate`.
+Use `Parse` on either `ExpressionEvaluator` or `TemplateEngine` to prepare reusable syntax. Pass the result and a context to the corresponding `Evaluate` overload.
 
 ~~~csharp
-ParsedExpression nextNumber = evaluator.ParseExpression("val + 1");
+ParsedExpression nextNumber = evaluator.Parse("val + 1");
 ParsedTemplate greeting = templates.Parse("Hello {{ name }}");
 
-evaluator.EvaluateParsedExpression(nextNumber, context); // Integer 5
-evaluator.EvaluateParsedExpression(nextNumber, new Dictionary<string, Value> { ["val"] = Value.From(9) }); // Integer 10
+evaluator.Evaluate(nextNumber, context); // Integer 5
+evaluator.Evaluate(nextNumber, new Dictionary<string, Value> { ["val"] = Value.From(9) }); // Integer 10
 templates.Evaluate(greeting, context); // "Hello Sam"
 templates.Evaluate(greeting, new Dictionary<string, Value> { ["name"] = Value.From("Lee") }); // "Hello Lee"
 ~~~
 
-Parsing captures syntax only. The evaluator used for each run supplies the function registry and limits. Each render tracks its own loop iterations and output length. Parsing and evaluation both accept optional cancellation tokens. A parsed template checks syntax in every embedded expression up front, including branches a particular render may skip. Use `TemplateEngine.Validate` or `ExpressionEvaluator.ValidateExpression` when you want structured diagnostics.
+Parsing captures syntax only. The evaluator used for each run supplies the function registry and limits. Each render tracks its own loop iterations and output length. Parsing and evaluation both accept optional cancellation tokens. A parsed template checks syntax in every embedded expression up front, including branches a particular render may skip. Use `TemplateEngine.Validate` or `ExpressionEvaluator.Validate` when you want structured diagnostics.
 
 ## Evaluation limits and cancellation
 
