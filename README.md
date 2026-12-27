@@ -198,7 +198,7 @@ evaluator.Evaluate("greet(name, 'Hello')", context);  // "Hello Sam"
 
 `TemplateEngine` provides the template APIs `Validate`, `Parse`, and `Evaluate` in the same assembly as `ExpressionEvaluator`. Construct it with an evaluator to use that instance's registered functions and resource limits. Each render shares one evaluation budget across template nodes, loops, and embedded expressions.
 
-`TemplateEngine.Evaluate` returns a string. It evaluates `{{ expression }}` placeholders with the supplied context. Surrounding text and whitespace are preserved. Results share the invariant formatting used by `toString`. Null renders as empty text, Booleans as `True` or `False`, numbers with invariant decimal formatting, and strings as supplied. Dates use the invariant `DateTimeOffset` display with the offset, and durations use the `c` format. Arrays and objects render as compact native JSON, with round-trip date strings inside collections. Object property order is unspecified.
+`TemplateEngine.Evaluate` returns a string. It evaluates `{{ expression }}` placeholders with the supplied context. Surrounding text and whitespace are preserved by default. Results share the invariant formatting used by `toString`. Null renders as empty text, Booleans as `True` or `False`, numbers with invariant decimal formatting, and strings as supplied. Dates use the invariant `DateTimeOffset` display with the offset, and durations use the `c` format. Arrays and objects render as compact native JSON, with round-trip date strings inside collections. Object property order is unspecified.
 
 ~~~text
 {% if order.customer.status == 'approved' %}
@@ -222,7 +222,24 @@ No items.
 
 ### Comments
 
-`{# ... #}` adds a comment. Comment content can span lines and is ignored during validation and rendering. The first `#}` closes the comment. Surrounding whitespace is preserved.
+`{# ... #}` adds a comment. Comment content can span lines and is ignored during validation and rendering. The first `#}` closes the comment.
+
+### Raw blocks
+
+`{% raw %}` emits its contents as literal text through the first `{% endraw %}` tag. Use a raw block to show template examples or to emit text containing another language's delimiters. For example, `{% raw %}Hello {{ name }}{% endraw %}` renders as `Hello {{ name }}`.
+
+### Whitespace trimming
+
+Put `~` immediately after an opening delimiter to trim whitespace before the tag, or immediately before a closing delimiter to trim whitespace after it. The markers can be used independently on placeholders, directives, and comments. Trimming removes contiguous source whitespace, including line breaks, and stops at the next tag or non-whitespace character. Spaces inside a substituted value are preserved.
+
+~~~text
+A
+  {{~ 'B' ~}}
+  {#~ this comment produces no output ~#}
+C
+~~~
+
+This renders `ABC`. Raw block tags also accept trim markers. For example, `{% raw ~%} {{ name }} {%~ endraw %}` trims the edges of the raw content and renders `{{ name }}`.
 
 ## Validate before running
 

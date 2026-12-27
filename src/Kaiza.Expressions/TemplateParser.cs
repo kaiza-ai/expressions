@@ -39,6 +39,7 @@ internal static class TemplateParser
     private sealed class Parser(string template, CancellationToken cancellationToken,
         Action<string, int>? onExpression = null)
     {
+        private const char TrimMarker = '~';
         private int _position;
 
         internal IReadOnlyList<Node> Parse()
@@ -66,11 +67,13 @@ internal static class TemplateParser
                     break;
                 }
 
-                if (opening > _position)
-                    nodes.Add(new Text(template[_position..opening]));
-
                 char tag = template[opening + 1];
                 int start = opening + 2;
+                bool trimLeft = HasTrimMarker(start);
+                AddText(nodes, _position, opening, trimLeft);
+                if (trimLeft)
+                    start++;
+
                 int end = FindTagEnd(template, start, tag == '{' ? '}' : tag, cancellationToken);
                 if (end < 0)
                 {
@@ -78,7 +81,11 @@ internal static class TemplateParser
                     throw new SourceSyntaxException($"Unclosed template {kind}", opening, 2);
                 }
 
-                _position = end + 2;
+                int tagEnd = end + 2;
+                bool trimRight = end > start && HasTrimMarker(end - 1);
+                if (trimRight)
+                    end--;
+                _position = trimRight ? SkipWhitespace(tagEnd) : tagEnd;
                 if (tag == '#')
                     continue;
 
@@ -95,7 +102,7 @@ internal static class TemplateParser
                 content = content.TrimStart();
                 string name = ReadWord(ref content);
                 var directive = new Directive(name, content.ToString(),
-                    new SourceSpan(opening, _position - opening), contentEnd - content.Length);
+                    new SourceSpan(opening, tagEnd - opening), contentEnd - content.Length);
                 switch (directive.Name)
                 {
                     case "if":
@@ -104,8 +111,11 @@ internal static class TemplateParser
                     case "for":
                         nodes.Add(ReadLoop(directive));
                         break;
+                    case "raw" when content.IsEmpty:
+                        ReadRaw(directive, nodes);
+                        break;
                     case "elif":
-                    case "else" or "endif" or "endfor" when content.IsEmpty:
+                    case "else" or "endif" or "endfor" or "endraw" when content.IsEmpty:
                         closing = directive;
                         return nodes;
                     default:
@@ -115,6 +125,65 @@ internal static class TemplateParser
 
             closing = null;
             return nodes;
+        }
+
+        private void ReadRaw(Directive opening, List<Node> nodes)
+        {
+            const string endName = "endraw";
+            for (int index = _position; index < template.Length - 1; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (template[index] != '{' || template[index + 1] != '%')
+                    continue;
+
+                int start = index + 2;
+                bool trimLeft = HasTrimMarker(start);
+                int name = SkipWhitespace(trimLeft ? start + 1 : start);
+                if (!template.AsSpan(name).StartsWith(endName, StringComparison.Ordinal))
+                    continue;
+
+                int end = SkipWhitespace(name + endName.Length);
+                bool trimRight = HasTrimMarker(end);
+                if (trimRight)
+                    end++;
+                if (end >= template.Length - 1 || template[end] != '%' || template[end + 1] != '}')
+                    continue;
+
+                AddText(nodes, _position, index, trimLeft);
+                int tagEnd = end + 2;
+                _position = trimRight ? SkipWhitespace(tagEnd) : tagEnd;
+                return;
+            }
+
+            throw opening.Error("Missing endraw for raw block");
+        }
+
+        private bool HasTrimMarker(int position) => position < template.Length && template[position] == TrimMarker;
+
+        private int SkipWhitespace(int position)
+        {
+            while (position < template.Length && char.IsWhiteSpace(template[position]))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                position++;
+            }
+
+            return position;
+        }
+
+        private void AddText(List<Node> nodes, int start, int end, bool trimEnd)
+        {
+            if (trimEnd)
+            {
+                while (end > start && char.IsWhiteSpace(template[end - 1]))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    end--;
+                }
+            }
+
+            if (end > start)
+                nodes.Add(new Text(template[start..end]));
         }
 
         private Conditional ReadConditional(Directive opening)
