@@ -60,6 +60,61 @@ public sealed class DictionaryIndexTests
     }
 
     [Theory]
+    [InlineData("get(headers, key)", "application/json")]
+    [InlineData("headers | get(key)", "application/json")]
+    [InlineData("headers | get('')", "empty key")]
+    [InlineData("get(headers, 'missing') ?? 'fallback'", "fallback")]
+    [InlineData("headers | get('missing') ?? 'fallback'", "fallback")]
+    public void GetsOptionalDictionaryValues(string expression, string expected)
+    {
+        Assert.Equal(Value.From(expected), _evaluator.Evaluate(expression, _context, Cancellation));
+    }
+
+    [Theory]
+    [InlineData("get(headers, 'optional')")]
+    [InlineData("headers | get('optional')")]
+    [InlineData("get(headers, 'missing')")]
+    [InlineData("headers | get('CONTENT-TYPE')")]
+    public void ReturnsNullForMissingAndExplicitNullValues(string expression)
+    {
+        Assert.Same(Value.Null, _evaluator.Evaluate(expression, _context, Cancellation));
+    }
+
+    [Theory]
+    [InlineData("hasKey(headers, 'optional')", true)]
+    [InlineData("headers | hasKey('optional')", true)]
+    [InlineData("hasKey(headers, 'CONTENT-TYPE')", false)]
+    [InlineData("headers | hasKey('missing')", false)]
+    [InlineData("headers | hasKey(key)", true)]
+    public void DistinguishesPresentKeysFromMissingKeys(string expression, bool expected)
+    {
+        Assert.Equal(Value.From(expected), _evaluator.Evaluate(expression, _context, Cancellation));
+    }
+
+    [Theory]
+    [InlineData("get(headers)")]
+    [InlineData("headers | hasKey")]
+    [InlineData("headers | get('missing', 'fallback')")]
+    [InlineData("hasKey(headers, 'missing', 'other')")]
+    [InlineData("get(headers, 0)")]
+    [InlineData("headers | hasKey(null)")]
+    [InlineData("get(null, 'optional')")]
+    [InlineData("[] | hasKey('optional')")]
+    public void RejectsInvalidOptionalLookupArguments(string expression)
+    {
+        Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context, Cancellation));
+    }
+
+    [Fact]
+    public void UsesOptionalLookupsInTemplates()
+    {
+        var templates = new TemplateEngine(_evaluator);
+        const string template = "{% if headers | hasKey('optional') %}Present: {{ get(headers, 'optional') ?? 'unset' }}{% endif %}";
+
+        Assert.Equal("Present: unset", templates.Evaluate(template, _context, Cancellation));
+    }
+
+    [Theory]
     [InlineData("headers['missing']")]
     [InlineData("headers['CONTENT-TYPE']")]
     [InlineData("headers['Count']")]

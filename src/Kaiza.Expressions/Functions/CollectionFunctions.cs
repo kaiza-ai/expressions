@@ -13,6 +13,8 @@ internal static class CollectionFunctions
         evaluator.RegisterBudgetedFunction("min", Min);
         evaluator.RegisterBudgetedFunction("max", Max);
         evaluator.RegisterBudgetedFunction("average", Average);
+        evaluator.RegisterFunction("get", Get);
+        evaluator.RegisterFunction("hasKey", HasKey);
     }
 
     private static Value Count(Value input, IReadOnlyList<Value> arguments) =>
@@ -35,6 +37,26 @@ internal static class CollectionFunctions
 
     private static Value Average(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
         Value.From(GetNumbers("average", input, arguments, budget).Average());
+
+    private static Value Get(Value input, IReadOnlyList<Value> arguments)
+    {
+        var (properties, key) = RequireObjectLookup("get", input, arguments);
+        return properties.TryGetValue(key, out Value? value) ? value : Value.Null;
+    }
+
+    private static Value HasKey(Value input, IReadOnlyList<Value> arguments)
+    {
+        var (properties, key) = RequireObjectLookup("hasKey", input, arguments);
+        return Value.From(properties.ContainsKey(key));
+    }
+
+    private static (ImmutableDictionary<string, Value> Properties, string Key) RequireObjectLookup(
+        string name, Value input, IReadOnlyList<Value> arguments)
+    {
+        FunctionArguments.RequireCount(name, arguments, 1);
+        var obj = FunctionArguments.Require<Value.ObjectValue>(name, input, "an object");
+        return (obj.Data, FunctionArguments.RequireText(name, arguments[0]));
+    }
 
     private static IEnumerable<decimal> GetNumbers(string name, Value input, IReadOnlyList<Value> arguments,
         EvaluationBudget budget)

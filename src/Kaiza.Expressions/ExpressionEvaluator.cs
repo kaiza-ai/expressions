@@ -21,6 +21,8 @@ namespace Kaiza.Expressions;
 /// <c>count</c> returns zero for an empty collection. <c>first</c> and <c>last</c> require at least one item.
 /// <c>sum</c>, <c>min</c>, <c>max</c>, and <c>average</c> aggregate numeric arrays as decimals.
 /// <c>sum</c> returns zero for an empty collection. <c>min</c>, <c>max</c>, and <c>average</c> require at least one item.
+/// <c>get(key)</c> returns the object property or null for a missing key.
+/// <c>hasKey(key)</c> checks whether the object has the key, including when its value is null.
 /// <c>toNumber</c>, <c>toString</c>, and <c>toBoolean</c> explicitly convert values.
 /// </remarks>
 public sealed class ExpressionEvaluator

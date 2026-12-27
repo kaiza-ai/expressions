@@ -137,7 +137,22 @@ The signatures below show pipe form. For example, `value | round(2)` is equivale
 | Math | `abs`, `round`, `round(places)`, `floor`, `ceil` | Results are decimals. `round` defaults to zero decimal places, accepts 0–28 places, and rounds midpoints to even. |
 | Date | `parseDate`, `parseDate(format)`, `formatDate(format)`, `addDays(days)` | Parsing and formatting use invariant culture. `parseDate` returns a DateTime value and assumes UTC when the text has no offset. `addDays` accepts signed whole days and preserves the input offset. |
 | Collection | `count`, `first`, `last`, `sum`, `min`, `max`, `average` | Accept Array values. The numeric aggregates return decimals. On empty collections, `count` and `sum` return zero. The other functions raise `InvalidOperationException`. |
+| Object | `get(key)`, `hasKey(key)` | Look up case-sensitive string keys on Object values. |
 | Conversion | `toNumber`, `toString`, `toBoolean` | Explicit conversions to decimal numbers, text, and Booleans. |
+
+### Optional object lookups
+
+`get(object, key)` returns the stored value or `null` if the key is missing. `hasKey(object, key)` returns `true` for any present key, including one whose value is `null`. Both functions require an Object and a String key.
+
+For a `headers` object with `content-type` set to `'application/json'`, `etag` set to `null`, and no `accept` key:
+
+| Expression | Result |
+| --- | --- |
+| `get(headers, 'content-type')` | `'application/json'` |
+| `(headers \| get('accept')) ?? 'text/plain'` | `'text/plain'` |
+| `headers \| get('etag')` | `null` |
+| `hasKey(headers, 'accept')` | `false` |
+| `headers \| hasKey('etag')` | `true` |
 
 ### Type conversions
 
