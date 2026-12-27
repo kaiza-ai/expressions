@@ -39,16 +39,31 @@ public sealed class TemplateEngine
         }
     }
 
-    /// <summary>Renders a parsed template using the supplied evaluator's functions and limits.</summary>
+    /// <summary>Renders a parsed template against a dictionary of bindings.</summary>
     public string Evaluate(ParsedTemplate template, IReadOnlyDictionary<string, object?> context,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        return Evaluate(template, Context.AdaptDictionary(context), cancellationToken);
+    }
+
+    /// <summary>Renders a parsed template using the supplied evaluator's functions and limits.</summary>
+    public string Evaluate(ParsedTemplate template, IReadOnlyContext context,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(template);
         ArgumentNullException.ThrowIfNull(context);
 
         EvaluationBudget budget = _evaluator.CreateBudget(template.SourceLength, cancellationToken);
-        return TemplateRenderer.Render(template, (node, resolve) => _evaluator.EvaluateNode(node, resolve, budget),
-            name => ExpressionEvaluator.GetVariable(name, context), budget);
+        return TemplateRenderer.Render(template, _evaluator, context, budget);
+    }
+
+    /// <summary>Renders a template against a dictionary of bindings.</summary>
+    public string Evaluate(string template, IReadOnlyDictionary<string, object?> context,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        return Evaluate(template, Context.AdaptDictionary(context), cancellationToken);
     }
 
     /// <summary>Renders placeholders, conditional blocks, and collection loops.</summary>
@@ -56,7 +71,7 @@ public sealed class TemplateEngine
     /// <exception cref="FormatException">A block, placeholder, or evaluated expression has invalid syntax.</exception>
     /// <exception cref="EvaluationLimitExceededException">Rendering exceeded a configured limit.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
-    public string Evaluate(string template, IReadOnlyDictionary<string, object?> context,
+    public string Evaluate(string template, IReadOnlyContext context,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(template);
@@ -78,9 +93,7 @@ public sealed class TemplateEngine
                 return node;
             }
 
-            return TemplateRenderer.Render(nodes, template.Length, GetExpression,
-                (node, resolve) => _evaluator.EvaluateNode(node, resolve, budget),
-                name => ExpressionEvaluator.GetVariable(name, context), budget);
+            return TemplateRenderer.Render(nodes, template.Length, GetExpression, _evaluator, context, budget);
         }
         catch (SourceSyntaxException error)
         {
