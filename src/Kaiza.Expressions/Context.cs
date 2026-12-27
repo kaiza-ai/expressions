@@ -62,6 +62,16 @@ public sealed class Context : IContext
     /// <inheritdoc />
     public IContext CreateScope() => new Context(this);
 
+    /// <inheritdoc />
+    public void CommitScope(IContext scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        if (scope is not Context child || !ReferenceEquals(child._parent, this))
+            throw new ArgumentException("The scope must be an immediate child of this context.", nameof(scope));
+
+        _values = _values.SetItems(child._values);
+    }
+
     /// <summary>Adds or replaces a property by storing an updated object in this scope.</summary>
     /// <remarks>The root binding and intermediate properties must exist and contain objects.</remarks>
     public void SetProperty(string name, IReadOnlyList<string> path, Value value)

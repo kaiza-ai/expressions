@@ -14,4 +14,8 @@ public interface IContext : IReadOnlyContext
 
     /// <summary>Creates an empty child scope that can resolve identifiers through this context.</summary>
     IContext CreateScope();
+
+    /// <summary>Adds or replaces this context's bindings with the local bindings from its immediate child.</summary>
+    /// <param name="scope">A scope created directly by this context.</param>
+    void CommitScope(IContext scope) => throw new NotSupportedException("This context does not support scope commits.");
 }
