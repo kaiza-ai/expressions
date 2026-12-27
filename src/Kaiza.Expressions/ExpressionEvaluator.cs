@@ -123,6 +123,7 @@ public sealed class ExpressionEvaluator
     /// String literals are enclosed in single or double quotes and support backslash escapes
     /// for quotes, backslash, newline, carriage return, and tab.
     /// Date literals use <c>@'...'</c> with an ISO date or a timestamp with an explicit offset.
+    /// Duration literals use <c>#'...'</c> with the same invariant format as <c>parseDuration</c>.
     /// Array literals contain comma-separated expressions in brackets. <c>[]</c> is an empty array.
     /// Object literals contain comma-separated key and expression pairs in braces. <c>{}</c> is an empty object.
     /// Dot notation follows object properties from an expression result.

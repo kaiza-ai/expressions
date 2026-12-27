@@ -13,11 +13,14 @@ internal static class DurationFunctions
 
     internal static TimeSpan ParseDurationText(string name, string text)
     {
-        if (!TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out TimeSpan duration))
+        if (!TryParseDurationText(text, out TimeSpan duration))
             throw new FormatException($"{name} requires a valid .NET time interval within the supported range.");
 
         return duration;
     }
+
+    internal static bool TryParseDurationText(string text, out TimeSpan duration) =>
+        TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out duration);
 
     internal static Value TotalDays(Value input, IReadOnlyList<Value> arguments) =>
         Total("totalDays", input, arguments, TimeSpan.TicksPerDay);

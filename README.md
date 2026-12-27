@@ -73,6 +73,7 @@ Value restored = JsonSerializer.Deserialize<Value>(json, options)!;
 | Member and index access on expression results | `first(order.items).name`, `[1, 2][0]`, or `(order.items \| first).price` |
 | Comparisons and Boolean logic | `val >= 1 && !(val >= 10)` |
 | Date literals and comparisons | `order.dueDate < @'2026-01-01'` |
+| Duration literals and arithmetic | `@'2026-01-01T09:30Z' + #'01:30:00'` |
 | Direct function calls | `len(substr('abcdef', 1, 5))` |
 | Function pipelines | `'abcdef' \| substr(1, 5) \| len` |
 | Array literals and aggregates | `sum([1, 2, 3])` or `[1, 2, 3] \| average` |
@@ -108,6 +109,16 @@ Use `@'yyyy-MM-dd'` for a date literal at midnight UTC. Timestamps use `T` betwe
 | `@'2026-01-01T09:30:00+05:30' \| addDuration('01:30')` | `2026-01-01T11:00:00+05:30` |
 
 In a template, `{{ @'2026-01-01' | formatDate('yyyy-MM-dd') }}` renders as `2026-01-01`.
+
+Use `#'...'` for a Duration literal. It accepts the same invariant .NET `TimeSpan` text as `parseDuration`, including signed intervals, days, and fractional seconds. Invalid or out-of-range literals are rejected during parsing.
+
+| Expression | Result |
+| --- | --- |
+| `#'01:30' + #'00:15'` | Duration of 1 hour and 45 minutes |
+| `#'-00:01:30' \| totalMinutes` | `-1.5` |
+| `@'2026-01-01T09:30Z' + #'01:30:00'` | `2026-01-01T11:00:00+00:00` |
+
+In a template, `{{ #'00:00:01.5' }}` renders as `00:00:01.5000000`.
 
 Dates compare by UTC instant. Durations compare by tick count. Two durations can be added or subtracted, and unary minus negates a duration. Adding a duration to a date or subtracting one from a date preserves the timestamp's offset. Subtracting two dates returns the elapsed duration between their UTC instants. Out-of-range timestamp arithmetic raises `ArgumentOutOfRangeException`, and duration overflow raises `OverflowException`.
 

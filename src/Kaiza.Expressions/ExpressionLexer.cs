@@ -24,6 +24,8 @@ internal sealed class ExpressionLexer(string source, CancellationToken cancellat
             return ReadString(character, start);
         if (character == '@' && Match('\''))
             return ReadString('\'', start, TokenKind.Date);
+        if (character == '#' && Match('\''))
+            return ReadString('\'', start, TokenKind.Duration);
 
         TokenKind kind;
 
@@ -90,7 +92,12 @@ internal sealed class ExpressionLexer(string source, CancellationToken cancellat
             value.Append(character == '\\' ? ReadEscape() : character);
         }
 
-        string literal = kind == TokenKind.Date ? "date" : "string";
+        string literal = kind switch
+        {
+            TokenKind.Date => "date",
+            TokenKind.Duration => "duration",
+            _ => "string"
+        };
         throw new SourceSyntaxException($"Unterminated {literal} literal", start, _position - start);
     }
 

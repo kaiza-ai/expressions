@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using Kaiza.Expressions.Functions;
 
 namespace Kaiza.Expressions;
 
@@ -193,6 +194,12 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
                 return new LiteralNode(Value.From(token.StringValue));
             case TokenKind.Date:
                 return ParseDateLiteral(token);
+            case TokenKind.Duration:
+                if (!DurationFunctions.TryParseDurationText(token.StringValue!, out TimeSpan duration))
+                    throw new SourceSyntaxException("Invalid duration literal", token.Position, token.Length);
+
+                Advance();
+                return new LiteralNode(Value.From(duration));
             case TokenKind.Identifier:
                 return ParseNamedOperand();
             case TokenKind.True:
