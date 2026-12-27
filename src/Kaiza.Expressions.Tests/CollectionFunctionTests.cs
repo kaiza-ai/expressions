@@ -141,6 +141,26 @@ public sealed class CollectionFunctionTests
     }
 
     [Theory]
+    [InlineData("min(100)", "100")]
+    [InlineData("max(100)", "100")]
+    [InlineData("-2.5 | min", "-2.5")]
+    [InlineData("2.5 | max", "2.5")]
+    [InlineData("min(100, 200)", "100")]
+    [InlineData("max(100, 200)", "200")]
+    [InlineData("min(100, 200, -2.5, 300)", "-2.5")]
+    [InlineData("max(100, 200, 300.5, 50)", "300.5")]
+    [InlineData("200 | min(-2.5)", "-2.5")]
+    [InlineData("1 | max(2.5)", "2.5")]
+    [InlineData("-10 | min(-2.5, 2, 3)", "-10")]
+    [InlineData("1 | max(2.5, 3, 4)", "4")]
+    public void ComparesNumericArgumentsAsDecimals(string expression, string expected)
+    {
+        decimal result = Assert.IsType<Value.DecimalValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data;
+
+        Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), result);
+    }
+
+    [Theory]
     [InlineData("min(emptyArray)")]
     [InlineData("emptyNumbers | min")]
     [InlineData("max(emptyNumbers)")]
@@ -159,6 +179,13 @@ public sealed class CollectionFunctionTests
     [InlineData("average(mixedValues)")]
     [InlineData("sum(null)")]
     [InlineData("numbers | average(1)")]
+    [InlineData("min('100')")]
+    [InlineData("max(null)")]
+    [InlineData("max(100, 200, '300')")]
+    [InlineData("max(numbers, 200)")]
+    [InlineData("min(100, numbers)")]
+    [InlineData("min('100', 200)")]
+    [InlineData("max(100, null)")]
     public void RejectsInvalidAggregateInputsAndExtraArguments(string expression)
     {
         Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));

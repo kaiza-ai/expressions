@@ -71,7 +71,8 @@ Value restored = JsonSerializer.Deserialize<Value>(json, options)!;
 | Null-safe access and fallback values | `order.customer?.name ?? 'Guest'` |
 | Zero-based array indexing | `order.items[val - 4].price` |
 | Member and index access on expression results | `first(order.items).name`, `[1, 2][0]`, or `(order.items \| first).price` |
-| Comparisons and Boolean logic | `val >= 1 && !(val >= 10)` |
+| Comparisons and Boolean logic | `val >= 1 && !(val >= 10)` or `val >= 1 and not (val >= 10)` |
+| Conditional expression | `aa > bb ? aa : bb` |
 | Date literals and comparisons | `order.dueDate < @'2026-01-01'` |
 | Duration literals and arithmetic | `@'2026-01-01T09:30Z' + #'01:30:00'` |
 | Direct function calls | `len(substr('abcdef', 1, 5))` |
@@ -82,7 +83,8 @@ Value restored = JsonSerializer.Deserialize<Value>(json, options)!;
 - Whole-number literals use Integer within the signed 64-bit range. Literals with a decimal point or a larger magnitude use Decimal within its range.
 - Integer addition, subtraction, multiplication, and negation use checked `long` arithmetic. Mixed arithmetic promotes to `decimal`, and division always returns Decimal. Arithmetic uses .NET decimal precision and rounding, including for non-terminating quotients. Overflow raises `OverflowException`. Division by zero raises `DivideByZeroException`.
 - Comparisons use `==`, `!=`, `<`, `<=`, `>`, and `>=`. Equality is structural, uses ordinal string comparison, and treats incompatible kinds as unequal. Ordered comparisons accept two numbers, two dates, or two durations. Ordering incompatible operands and using Null in arithmetic or Boolean operations raise `InvalidOperationException`.
-- Boolean operators require Boolean operands. `&&` and `||` short-circuit. Member and index access bind before unary operators, unary operators before pipes, pipes before binary arithmetic, and comparisons before `&&` and `||`. Use parentheses to group an expression.
+- Boolean operators require Boolean operands. The case-sensitive keywords `and`, `or`, and `not` are aliases for `&&`, `||`, and `!`. Both forms can be mixed in expressions and templates. `and` and `or` short-circuit in either spelling. Member and index access bind before unary operators, unary operators before pipes, pipes before binary arithmetic, and comparisons before `and` and `or`. `and` binds before `or`. Use parentheses to group an expression.
+- The lowercase words `and`, `or`, and `not` are reserved as variable, loop variable, and function names. They can still be used as object keys and member names, as in `{and: true}.and`.
 - Literals include `true`, `false`, `null`, and single- or double-quoted strings. Strings support backslash escapes for quotes, backslashes, newline, carriage return, and tab.
 - Array literals can contain expressions and other arrays. `[]` creates an empty array.
 - Object literals use comma-separated `key: expression` pairs in braces. `{}` creates an empty object. Keys can be bare names or quoted strings. Values can be any expression, including nested arrays and objects. Duplicate keys and trailing commas are syntax errors.
@@ -91,6 +93,7 @@ Value restored = JsonSerializer.Deserialize<Value>(json, options)!;
 - Access can follow a literal, a function call, or a parenthesized expression, as in `[1, 2][0]`, `first(order.items)['name']`, and `(order.items | first).price`. Group a pipeline in parentheses to access its result. The same syntax works in templates, for example `{{ first(order.items).name }}`.
 - `?.` returns `null` and skips the rest of the access chain when its receiver is `null`. Use it at each hop that may have a null receiver, as in `order?.customer?.name`. Parentheses end a chain, so `(order?.customer)?.name` starts a new null-safe access. A missing member on a non-null receiver still raises `KeyNotFoundException`.
 - `??` evaluates the right operand only when the left operand is `null`. Values such as `false`, `0`, and `''` are kept. `??` binds after the other binary operators and pipes, and chains from right to left.
+- `condition ? whenTrue : whenFalse` requires a Boolean condition and evaluates only the selected branch. Both branches must be valid expressions, and their values can have different kinds. `? :` binds after `??`, so `flag ?? false ? aa : bb` groups as `(flag ?? false) ? aa : bb`. Nested conditionals group from right to left. The same syntax works in templates, as in `{{ aa > bb ? aa : bb }}`.
 
 ### Constructing objects
 
@@ -166,7 +169,7 @@ The signatures below show pipe form. For example, `value | round(2)` is equivale
 | Math | `abs`, `round`, `round(places)`, `floor`, `ceil`, `formatNumber(format)` | Arithmetic helpers return decimals. `round` defaults to zero decimal places, accepts 0–28 places, and rounds midpoints to even. `formatNumber` returns a string. |
 | Date | `parseDate`, `parseDate(format)`, `formatDate(format)`, `addDays(days)`, `addDuration(duration)` | Parsing and formatting use invariant culture. `parseDate` returns a DateTime value and assumes UTC when the text has no offset. Both addition functions preserve the input offset. |
 | Duration | `parseDuration`, `totalDays`, `totalHours`, `totalMinutes`, `totalSeconds` | Parse invariant .NET time interval text or convert a Duration to decimal units. |
-| Collection | `count`, `first`, `last`, `sum`, `min`, `max`, `average`, `contains(value)`, `join(separator)` | Accept Array values. `count` also accepts Object values. The numeric aggregates return decimals. On empty arrays, `count` and `sum` return zero, and `first`, `last`, `min`, `max`, and `average` raise `InvalidOperationException`. |
+| Collection | `count`, `first`, `last`, `sum`, `min`, `max`, `average`, `contains(value)`, `join(separator)` | Accept Array values. `count` also accepts Object values. `min` and `max` also accept one or more numbers, as in `max(100)`, `max(100, 200, 300)`, or `100 \| max(200, 300)`. The numeric aggregates return decimals. On empty arrays, `count` and `sum` return zero, and `first`, `last`, `min`, `max`, and `average` raise `InvalidOperationException`. |
 | Object | `get(key)`, `hasKey(key)`, `keys` | Look up case-sensitive string keys or return all keys as an Array of strings in unspecified order. |
 | Conversion | `toNumber`, `toString`, `toBoolean` | Explicit conversions to decimal numbers, text, and Booleans. |
 

@@ -217,6 +217,7 @@ public sealed class ExpressionEvaluator
             AccessPathNode path => EvaluateAccessPath(path, context, cancellationToken),
             UnaryNode unary => ValueOperations.Unary(unary.Operator, EvaluateNode(unary.Operand, context, cancellationToken)),
             BinaryNode binary => EvaluateBinary(binary, context, cancellationToken),
+            ConditionalNode conditional => EvaluateConditional(conditional, context, cancellationToken),
             FunctionCallNode call => EvaluateFunctionCall(call, context, cancellationToken),
             _ => throw new InvalidOperationException("Unknown expression node.")
         };
@@ -270,6 +271,12 @@ public sealed class ExpressionEvaluator
         Value result = function(input, arguments);
         cancellationToken.ThrowIfCancellationRequested();
         return result ?? throw new InvalidOperationException($"Function '{call.Name}' returned a CLR null. Return Value.Null instead.");
+    }
+
+    private Value EvaluateConditional(ConditionalNode conditional, IReadOnlyContext context, CancellationToken cancellationToken)
+    {
+        bool condition = ValueOperations.RequireBoolean(EvaluateNode(conditional.Condition, context, cancellationToken));
+        return EvaluateNode(condition ? conditional.WhenTrue : conditional.WhenFalse, context, cancellationToken);
     }
 
     private Value EvaluateBinary(BinaryNode binary, IReadOnlyContext context, CancellationToken cancellationToken)

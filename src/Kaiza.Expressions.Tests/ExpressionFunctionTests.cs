@@ -94,6 +94,9 @@ public sealed class ExpressionFunctionTests
     [InlineData("two words")]
     [InlineData("2nd")]
     [InlineData("true")]
+    [InlineData("and")]
+    [InlineData("or")]
+    [InlineData("not")]
     [InlineData("substr")]
     public void RejectsInvalidOrReservedFunctionNames(string name)
     {

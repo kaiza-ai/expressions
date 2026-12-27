@@ -62,6 +62,7 @@ internal sealed class ExpressionLexer(string source, CancellationToken cancellat
                 '.' => TokenKind.Dot,
                 '?' when Match('.') => TokenKind.NullSafeDot,
                 '?' when Match('?') => TokenKind.Coalesce,
+                '?' => TokenKind.QuestionMark,
                 '|' => Match('|') ? TokenKind.Or : TokenKind.Pipe,
                 '&' when Match('&') => TokenKind.And,
                 '+' => TokenKind.Plus,
@@ -142,6 +143,9 @@ internal sealed class ExpressionLexer(string source, CancellationToken cancellat
         "true" => TokenKind.True,
         "false" => TokenKind.False,
         "null" => TokenKind.Null,
+        "and" => TokenKind.And,
+        "or" => TokenKind.Or,
+        "not" => TokenKind.Not,
         _ => TokenKind.Identifier
     };
 
