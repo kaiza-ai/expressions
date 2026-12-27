@@ -36,10 +36,10 @@ internal static class CollectionFunctions
         Value.From(GetNumbers("sum", input, arguments).Sum());
 
     internal static Value Min(Value input, IReadOnlyList<Value> arguments) =>
-        Value.From(GetNumbers("min", input, arguments).Min());
+        Value.From(GetExtremumNumbers("min", input, arguments).Min());
 
     internal static Value Max(Value input, IReadOnlyList<Value> arguments) =>
-        Value.From(GetNumbers("max", input, arguments).Max());
+        Value.From(GetExtremumNumbers("max", input, arguments).Max());
 
     internal static Value Average(Value input, IReadOnlyList<Value> arguments) =>
         Value.From(GetNumbers("average", input, arguments).Average());
@@ -74,6 +74,14 @@ internal static class CollectionFunctions
 
     private static IEnumerable<decimal> GetNumbers(string name, Value input, IReadOnlyList<Value> arguments) =>
         RequireArray(name, input, arguments).Select(ValueOperations.RequireNumber);
+
+    private static IEnumerable<decimal> GetExtremumNumbers(string name, Value input, IReadOnlyList<Value> arguments)
+    {
+        if (input is Value.ArrayValue)
+            return GetNumbers(name, input, arguments);
+
+        return arguments.Prepend(input).Select(ValueOperations.RequireNumber);
+    }
 
     private static Value GetEndpoint(
         string name, Value input, IReadOnlyList<Value> arguments, bool fromEnd)

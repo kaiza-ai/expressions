@@ -25,6 +25,9 @@ internal sealed record UnaryNode(TokenKind Operator, ExpressionNode Operand) : E
 internal sealed record BinaryNode(ExpressionNode Left, TokenKind Operator, ExpressionNode Right)
     : ExpressionNode;
 
+internal sealed record ConditionalNode(ExpressionNode Condition, ExpressionNode WhenTrue, ExpressionNode WhenFalse)
+    : ExpressionNode;
+
 internal sealed record FunctionCallNode(string Name, IReadOnlyList<ExpressionNode> Arguments)
     : ExpressionNode;
 
@@ -47,6 +50,7 @@ internal enum TokenKind
     CloseBracket,
     OpenBrace,
     CloseBrace,
+    QuestionMark,
     Colon,
     Comma,
     Dot,

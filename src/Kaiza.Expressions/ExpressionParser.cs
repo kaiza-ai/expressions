@@ -6,8 +6,9 @@ namespace Kaiza.Expressions;
 
 internal sealed class ExpressionParser(string source, CancellationToken cancellationToken)
 {
-    private const int PipePrecedence = 8;
-    private const int UnaryPrecedence = 9;
+    private const int ConditionalPrecedence = 1;
+    private const int PipePrecedence = 9;
+    private const int UnaryPrecedence = 10;
     private static readonly string[] TimestampFormats =
         ["yyyy-MM-dd'T'HH:mmK", "yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK"];
     private readonly ExpressionLexer _lexer = new(source, cancellationToken);
@@ -23,7 +24,7 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
         return expression;
     }
 
-    private ExpressionNode ParseExpression(int minimumPrecedence = 1)
+    private ExpressionNode ParseExpression(int minimumPrecedence = ConditionalPrecedence)
     {
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw Expected("a less deeply nested expression");
@@ -45,7 +46,16 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
             left = new BinaryNode(left, operation, right);
         }
 
-        return left;
+        if (minimumPrecedence > ConditionalPrecedence || _current.Kind != TokenKind.QuestionMark)
+            return left;
+
+        Advance();
+        ExpressionNode whenTrue = ParseExpression();
+        if (_current.Kind != TokenKind.Colon)
+            throw Expected("':'");
+
+        Advance();
+        return new ConditionalNode(left, whenTrue, ParseExpression());
     }
 
     private FunctionCallNode ParsePipe(ExpressionNode input)
@@ -315,13 +325,13 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
 
     private static int GetPrecedence(TokenKind kind) => kind switch
     {
-        TokenKind.Coalesce => 1,
-        TokenKind.Or => 2,
-        TokenKind.And => 3,
-        TokenKind.Equal or TokenKind.NotEqual => 4,
-        TokenKind.Less or TokenKind.LessOrEqual or TokenKind.Greater or TokenKind.GreaterOrEqual => 5,
-        TokenKind.Plus or TokenKind.Minus => 6,
-        TokenKind.Multiply or TokenKind.Divide => 7,
+        TokenKind.Coalesce => 2,
+        TokenKind.Or => 3,
+        TokenKind.And => 4,
+        TokenKind.Equal or TokenKind.NotEqual => 5,
+        TokenKind.Less or TokenKind.LessOrEqual or TokenKind.Greater or TokenKind.GreaterOrEqual => 6,
+        TokenKind.Plus or TokenKind.Minus => 7,
+        TokenKind.Multiply or TokenKind.Divide => 8,
         TokenKind.Pipe => PipePrecedence,
         _ => 0
     };

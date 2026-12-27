@@ -97,7 +97,7 @@ public sealed class NullHandlingTests
     [Theory]
     [InlineData("order?.", 7, 0)]
     [InlineData("null ??", 7, 0)]
-    [InlineData("order? .customer", 5, 1)]
+    [InlineData("order? .customer", 7, 1)]
     public void ReportsInvalidNullHandlingSyntax(string expression, int start, int length)
     {
         ValidationDiagnostic error = Assert.Single(_evaluator.Validate(expression, Cancellation));
