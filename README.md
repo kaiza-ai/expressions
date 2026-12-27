@@ -136,6 +136,7 @@ The signatures below show pipe form. For example, `value | round(2)` is equivale
 | String | `len`, `substr(start, length)`, `trim`, `upper`, `lower`, `replace(old, new)`, `contains(value)`, `split(separator)`, `startsWith(prefix)`, `endsWith(suffix)` | Length and zero-based substring positions use UTF-16 code units. Casing is invariant. String matching is case-sensitive and ordinal. |
 | Math | `abs`, `round`, `round(places)`, `floor`, `ceil`, `formatNumber(format)` | Arithmetic helpers return decimals. `round` defaults to zero decimal places, accepts 0–28 places, and rounds midpoints to even. `formatNumber` returns a string. |
 | Date | `parseDate`, `parseDate(format)`, `formatDate(format)`, `addDays(days)` | Parsing and formatting use invariant culture. `parseDate` returns a DateTime value and assumes UTC when the text has no offset. `addDays` accepts signed whole days and preserves the input offset. |
+| Duration | `parseDuration` | Parses invariant .NET time interval text into a Duration value. |
 | Collection | `count`, `first`, `last`, `sum`, `min`, `max`, `average`, `contains(value)`, `join(separator)` | Accept Array values. `count` also accepts Object values. The numeric aggregates return decimals. On empty arrays, `count` and `sum` return zero, and `first`, `last`, `min`, `max`, and `average` raise `InvalidOperationException`. |
 | Object | `get(key)`, `hasKey(key)`, `keys` | Look up case-sensitive string keys or return all keys as an Array of strings in unspecified order. |
 | Conversion | `toNumber`, `toString`, `toBoolean` | Explicit conversions to decimal numbers, text, and Booleans. |
@@ -151,6 +152,18 @@ The signatures below show pipe form. For example, `value | round(2)` is equivale
 | `0.125 \| formatNumber('0.0%')` | `'12.5%'` |
 
 The same function works in templates, for example `{{ order.total \| formatNumber('N2') }}`.
+
+### Parsing durations
+
+`parseDuration(text)` uses invariant .NET `TimeSpan` parsing. Common forms include a whole number of days, `hh:mm`, `hh:mm:ss`, and `d.hh:mm:ss`. Seconds can have fractional digits, and a leading minus sign makes the duration negative. Invalid or out-of-range text raises `FormatException`.
+
+| Expression | Result |
+| --- | --- |
+| `parseDuration('1.02:03:04')` | Duration of 1 day, 2 hours, 3 minutes, and 4 seconds |
+| `'-00:30:00' \| parseDuration` | Duration of negative 30 minutes |
+| `parseDuration('01:30') + parseDuration('00:15')` | Duration of 1 hour and 45 minutes |
+
+In a template, `{{ '00:00:01.5' | parseDuration }}` renders as `00:00:01.5000000`.
 
 ### Collection and text helpers
 
