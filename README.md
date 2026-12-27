@@ -108,6 +108,19 @@ evaluator.Evaluate("val", child); // Integer 4
 
 Lookup starts in the current scope and follows its parents. `TryResolve` distinguishes a present `Value.Null` binding from a missing name through its Boolean return. A local binding shadows an inherited binding, including when it holds Null. `Set`, `SetProperty`, and `Remove` write only to the current scope. For `SetProperty`, the root binding and intermediate objects must exist. The final property can be new. Updating a path creates a new local binding and shares untouched immutable values.
 
+Call `CommitScope` on the immediate parent to publish a child's local bindings.
+
+~~~csharp
+IContext draft = root.CreateScope();
+draft.Set("order", Value.From(new Dictionary<string, decimal> { ["total"] = 150m }));
+draft.Set("shipping", Value.From(new Dictionary<string, string> { ["method"] = "standard" }));
+root.CommitScope(draft);
+evaluator.Evaluate("order.total", root); // Decimal 150
+evaluator.Evaluate("shipping.method", root); // String "standard"
+~~~
+
+`CommitScope` publishes the bindings currently stored in the child in one update. Each matching parent binding is replaced in full. Other parent bindings keep their values. `Remove` drops a local binding from the set to publish. Later child edits are isolated from the committed values. To publish nested changes to the root, commit each child into its immediate parent in turn. Uncommitted scopes can be discarded freely. Coordinate commits to a shared parent with reads and writes as you would for `Set`.
+
 `new Context(values)` snapshots the bindings with ordinal keys. Evaluator and template overloads that accept a dictionary directly use that dictionary's top-level lookup behavior. Coordinate writes to a scope or caller-owned dictionary with concurrent readers. Independent child scopes can be evaluated concurrently while their ancestors are stable.
 
 ## Functions
