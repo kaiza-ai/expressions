@@ -8,12 +8,17 @@ internal static class DurationFunctions
     {
         FunctionArguments.RequireCount("parseDuration", arguments, 0);
         string text = FunctionArguments.RequireText("parseDuration", input);
+        return Value.From(ParseDurationText("parseDuration", text, budget));
+    }
+
+    internal static TimeSpan ParseDurationText(string name, string text, EvaluationBudget budget)
+    {
         budget.ChargeSteps(text.Length);
 
         if (!TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out TimeSpan duration))
-            throw new FormatException("parseDuration requires a valid .NET time interval within the supported range.");
+            throw new FormatException($"{name} requires a valid .NET time interval within the supported range.");
 
-        return Value.From(duration);
+        return duration;
     }
 
     internal static Value TotalDays(Value input, IReadOnlyList<Value> arguments) =>

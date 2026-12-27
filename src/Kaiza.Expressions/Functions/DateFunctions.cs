@@ -46,6 +46,19 @@ internal static class DateFunctions
         return Value.From(date.AddDays((int)days));
     }
 
+    internal static Value AddDuration(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
+    {
+        FunctionArguments.RequireCount("addDuration", arguments, 1);
+        DateTimeOffset date = FunctionArguments.Require<Value.DateTimeValue>("addDuration", input, "a date").Data;
+        TimeSpan duration = arguments[0] switch
+        {
+            Value.DurationValue value => value.Data,
+            Value.StringValue text => DurationFunctions.ParseDurationText("addDuration", text.Data, budget),
+            Value value => throw new InvalidOperationException($"addDuration requires a duration or string, got {value.Kind}.")
+        };
+        return Value.From(date + duration);
+    }
+
     private static string RequireFormat(string name, Value value)
     {
         string format = FunctionArguments.RequireText(name, value);

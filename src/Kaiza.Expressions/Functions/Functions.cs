@@ -24,6 +24,7 @@ internal static class Functions
         evaluator.RegisterBudgetedFunction("parseDate", DateFunctions.ParseDate);
         evaluator.RegisterBudgetedFunction("formatDate", DateFunctions.FormatDate);
         evaluator.RegisterFunction("addDays", DateFunctions.AddDays);
+        evaluator.RegisterBudgetedFunction("addDuration", DateFunctions.AddDuration);
         evaluator.RegisterBudgetedFunction("parseDuration", DurationFunctions.ParseDuration);
         evaluator.RegisterFunction("totalDays", DurationFunctions.TotalDays);
         evaluator.RegisterFunction("totalHours", DurationFunctions.TotalHours);

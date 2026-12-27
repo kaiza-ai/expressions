@@ -15,10 +15,11 @@ namespace Kaiza.Expressions;
 /// Numeric pipes include <c>abs</c>, <c>floor</c>, <c>ceil</c>, and <c>round</c>.
 /// <c>round</c> accepts 0 through 28 decimal places, defaults to zero places, and rounds midpoints to even.
 /// <c>formatNumber(format)</c> formats an integer or decimal using an invariant .NET numeric format.
-/// Date pipes include <c>parseDate</c>, <c>formatDate(format)</c>, and <c>addDays(days)</c>.
+/// Date pipes include <c>parseDate</c>, <c>formatDate(format)</c>, <c>addDays(days)</c>, and <c>addDuration(duration)</c>.
 /// Parsing and formatting use invariant culture. <c>parseDate</c> returns a <see cref="Value.DateTimeValue"/>,
 /// accepts an optional exact format, and assumes UTC when the text has no offset.
 /// <c>addDays</c> accepts signed whole days and preserves the input offset.
+/// <c>addDuration</c> adds a Duration value or invariant duration text to a date and preserves the input offset.
 /// <c>parseDuration</c> parses invariant .NET time interval text into a <see cref="Value.DurationValue"/>.
 /// <c>totalDays</c>, <c>totalHours</c>, <c>totalMinutes</c>, and <c>totalSeconds</c> convert a duration to decimal units.
 /// <c>count</c> accepts arrays and objects. <c>first</c> and <c>last</c> accept arrays.

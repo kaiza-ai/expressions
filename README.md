@@ -143,7 +143,7 @@ The signatures below show pipe form. For example, `value | round(2)` is equivale
 | --- | --- | --- |
 | String | `len`, `substr(start, length)`, `trim`, `upper`, `lower`, `replace(old, new)`, `contains(value)`, `split(separator)`, `startsWith(prefix)`, `endsWith(suffix)` | Length and zero-based substring positions use UTF-16 code units. Casing is invariant. String matching is case-sensitive and ordinal. |
 | Math | `abs`, `round`, `round(places)`, `floor`, `ceil`, `formatNumber(format)` | Arithmetic helpers return decimals. `round` defaults to zero decimal places, accepts 0–28 places, and rounds midpoints to even. `formatNumber` returns a string. |
-| Date | `parseDate`, `parseDate(format)`, `formatDate(format)`, `addDays(days)` | Parsing and formatting use invariant culture. `parseDate` returns a DateTime value and assumes UTC when the text has no offset. `addDays` accepts signed whole days and preserves the input offset. |
+| Date | `parseDate`, `parseDate(format)`, `formatDate(format)`, `addDays(days)`, `addDuration(duration)` | Parsing and formatting use invariant culture. `parseDate` returns a DateTime value and assumes UTC when the text has no offset. Both addition functions preserve the input offset. |
 | Duration | `parseDuration`, `totalDays`, `totalHours`, `totalMinutes`, `totalSeconds` | Parse invariant .NET time interval text or convert a Duration to decimal units. |
 | Collection | `count`, `first`, `last`, `sum`, `min`, `max`, `average`, `contains(value)`, `join(separator)` | Accept Array values. `count` also accepts Object values. The numeric aggregates return decimals. On empty arrays, `count` and `sum` return zero, and `first`, `last`, `min`, `max`, and `average` raise `InvalidOperationException`. |
 | Object | `get(key)`, `hasKey(key)`, `keys` | Look up case-sensitive string keys or return all keys as an Array of strings in unspecified order. |
@@ -160,6 +160,18 @@ The signatures below show pipe form. For example, `value | round(2)` is equivale
 | `0.125 \| formatNumber('0.0%')` | `'12.5%'` |
 
 The same function works in templates, for example `{{ order.total \| formatNumber('N2') }}`.
+
+### Adding to dates
+
+`addDuration(date, duration)` takes a DateTime and either a Duration value or duration text in the same invariant format as `parseDuration`. It returns a DateTime at the original offset and accepts negative and fractional durations. Invalid or out-of-range duration text raises `FormatException`. `addDays(date, days)` is a shortcut for signed whole-day counts.
+
+With `start` set to `2025-01-01T23:30:00+05:30`:
+
+| Expression | Result |
+| --- | --- |
+| `addDuration(start, '01:30')` | `2025-01-02T01:00:00+05:30` |
+| `start \| addDuration('-00:15')` | `2025-01-01T23:15:00+05:30` |
+| `start \| addDays(1)` | `2025-01-02T23:30:00+05:30` |
 
 ### Parsing and converting durations
 
