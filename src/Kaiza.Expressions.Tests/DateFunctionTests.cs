@@ -12,7 +12,8 @@ public sealed class DateFunctionTests
         ["timestamp"] = Value.From(new DateTime(2024, 12, 31, 13, 45, 0, DateTimeKind.Utc)),
         ["offsetTimestamp"] = Value.From(new DateTimeOffset(2024, 12, 31, 23, 45, 0, TimeSpan.FromMinutes(330))),
         ["maxDate"] = Value.From(DateOnly.MaxValue),
-        ["days"] = Value.From(6)
+        ["days"] = Value.From(6),
+        ["duration"] = Value.From(TimeSpan.FromMinutes(90))
     };
 
     [Theory]
@@ -50,6 +51,20 @@ public sealed class DateFunctionTests
         DateTimeOffset offsetTimestamp = Assert.IsType<Value.DateTimeValue>(
             _evaluator.Evaluate("offsetTimestamp | addDays(0)", _context, TestContext.Current.CancellationToken)).Data;
         Assert.Equal(TimeSpan.FromMinutes(330), offsetTimestamp.Offset);
+    }
+
+    [Theory]
+    [InlineData("addDuration(offsetTimestamp, duration)", "2025-01-01T01:15:00.0000000+05:30")]
+    [InlineData("offsetTimestamp | addDuration(duration)", "2025-01-01T01:15:00.0000000+05:30")]
+    [InlineData("addDuration(offsetTimestamp, #'01:30')", "2025-01-01T01:15:00.0000000+05:30")]
+    [InlineData("offsetTimestamp | addDuration(#'-00:45:00.0000001')", "2024-12-31T22:59:59.9999999+05:30")]
+    [InlineData("addDuration(offsetTimestamp, parseDuration('-00:45:00'))", "2024-12-31T23:00:00.0000000+05:30")]
+    [InlineData("offsetTimestamp | addDuration(parseDuration('00:00:00.0000001'))", "2024-12-31T23:45:00.0000001+05:30")]
+    public void AddsDurationsInDirectAndPipeCallsPreservingTheOffset(string expression, string expected)
+    {
+        Value result = _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, Assert.IsType<Value.DateTimeValue>(result).Data.ToString("O", CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -90,14 +105,25 @@ public sealed class DateFunctionTests
     [InlineData("val | addDays(2147483648)")]
     [InlineData("val | addDays('1')")]
     [InlineData("1 | addDays(1)")]
+    [InlineData("addDuration(1, duration)")]
+    [InlineData("offsetTimestamp | addDuration(1)")]
+    [InlineData("addDuration(offsetTimestamp, '01:30')")]
+    [InlineData("offsetTimestamp | addDuration('01:30')")]
+    [InlineData("addDuration(offsetTimestamp, null)")]
+    [InlineData("offsetTimestamp | addDuration")]
+    [InlineData("addDuration(offsetTimestamp, duration, duration)")]
     public void RejectsInvalidDateInputsAndArguments(string expression)
     {
         Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 
-    [Fact]
-    public void RejectsDatesOutsideTheSupportedRange()
+    [Theory]
+    [InlineData("maxDate | addDays(1)")]
+    [InlineData("addDuration(maxDate, parseDuration('1'))")]
+    [InlineData("maxDate | addDuration(parseDuration('1'))")]
+    [InlineData("maxDate | addDuration(#'1')")]
+    public void RejectsDatesOutsideTheSupportedRange(string expression)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => _evaluator.Evaluate("maxDate | addDays(1)", _context, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
 }

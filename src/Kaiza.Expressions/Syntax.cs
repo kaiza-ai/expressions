@@ -6,13 +6,19 @@ internal sealed record LiteralNode(Value Value) : ExpressionNode;
 
 internal sealed record ArrayLiteralNode(IReadOnlyList<ExpressionNode> Elements) : ExpressionNode;
 
-internal sealed record VariableNode(string Name, IReadOnlyList<ContextAccess> Path) : ExpressionNode;
+internal sealed record ObjectLiteralNode(IReadOnlyList<ObjectProperty> Properties) : ExpressionNode;
 
-internal abstract record ContextAccess;
+internal sealed record ObjectProperty(string Name, ExpressionNode Value);
 
-internal sealed record MemberAccess(string Name, bool NullSafe) : ContextAccess;
+internal sealed record VariableNode(string Name) : ExpressionNode;
 
-internal sealed record IndexAccess(ExpressionNode Index) : ContextAccess;
+internal sealed record AccessPathNode(ExpressionNode Receiver, IReadOnlyList<AccessSegment> Segments) : ExpressionNode;
+
+internal abstract record AccessSegment;
+
+internal sealed record MemberAccess(string Name, bool NullSafe) : AccessSegment;
+
+internal sealed record IndexAccess(ExpressionNode Index) : AccessSegment;
 
 internal sealed record UnaryNode(TokenKind Operator, ExpressionNode Operand) : ExpressionNode;
 
@@ -29,6 +35,8 @@ internal enum TokenKind
     End,
     Number,
     String,
+    Date,
+    Duration,
     Identifier,
     True,
     False,
@@ -37,6 +45,9 @@ internal enum TokenKind
     CloseParenthesis,
     OpenBracket,
     CloseBracket,
+    OpenBrace,
+    CloseBrace,
+    Colon,
     Comma,
     Dot,
     NullSafeDot,

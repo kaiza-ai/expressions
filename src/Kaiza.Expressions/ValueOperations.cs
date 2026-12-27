@@ -59,10 +59,10 @@ internal static class ValueOperations
         _ => throw new InvalidOperationException($"Unsupported unary operator for {operand.Kind}.")
     };
 
-    internal static Value Binary(TokenKind operation, Value left, Value right, EvaluationBudget budget)
+    internal static Value Binary(TokenKind operation, Value left, Value right, CancellationToken cancellationToken)
     {
         if (operation is TokenKind.Equal or TokenKind.NotEqual)
-            return Value.From(AreEqual(left, right, budget) == (operation == TokenKind.Equal));
+            return Value.From(AreEqual(left, right, cancellationToken) == (operation == TokenKind.Equal));
 
         return operation switch
         {
@@ -122,8 +122,9 @@ internal static class ValueOperations
         _ => throw new InvalidOperationException($"Cannot order {left.Kind} and {right.Kind} values.")
     };
 
-    private static bool AreEqual(Value left, Value right, EvaluationBudget budget)
+    internal static bool AreEqual(Value left, Value right, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (ReferenceEquals(left, right))
             return true;
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
@@ -131,17 +132,12 @@ internal static class ValueOperations
 
         switch (left, right)
         {
-            case (Value.StringValue a, Value.StringValue b):
-                if (a.Data.Length == b.Data.Length && !ReferenceEquals(a.Data, b.Data))
-                    budget.ChargeSteps(a.Data.Length);
-                return a.Data == b.Data;
             case (Value.ArrayValue a, Value.ArrayValue b):
                 if (a.Data.Length != b.Data.Length)
                     return false;
                 for (int index = 0; index < a.Data.Length; index++)
                 {
-                    budget.ChargeSteps();
-                    if (!AreEqual(a.Data[index], b.Data[index], budget))
+                    if (!AreEqual(a.Data[index], b.Data[index], cancellationToken))
                         return false;
                 }
                 return true;
@@ -150,8 +146,7 @@ internal static class ValueOperations
                     return false;
                 foreach (var (key, value) in a.Data)
                 {
-                    budget.ChargeSteps((long)key.Length + 1);
-                    if (!b.Data.TryGetValue(key, out Value? other) || !AreEqual(value, other, budget))
+                    if (!b.Data.TryGetValue(key, out Value? other) || !AreEqual(value, other, cancellationToken))
                         return false;
                 }
                 return true;

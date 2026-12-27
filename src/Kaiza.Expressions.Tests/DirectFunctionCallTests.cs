@@ -35,7 +35,7 @@ public sealed class DirectFunctionCallTests
     [Fact]
     public void DirectAndPipeCallsShareCustomFunctions()
     {
-        ExpressionFunction join = (input, arguments) =>
+        ExpressionFunction combine = (input, arguments) =>
         {
             string text = Assert.IsType<Value.StringValue>(input).Data;
             Assert.Collection(arguments,
@@ -44,10 +44,10 @@ public sealed class DirectFunctionCallTests
             return Value.From(text + ((Value.StringValue)arguments[0]).Data +
                 ((Value.IntegerValue)arguments[1]).Data.ToString(System.Globalization.CultureInfo.InvariantCulture));
         };
-        _evaluator.RegisterFunction("join", join);
+        _evaluator.RegisterFunction("combine", combine);
 
-        Assert.Equal(Value.From("prefixbc3"), _evaluator.Evaluate("join('prefix', substr(val, start, 2), 1 + 2)", _context, TestContext.Current.CancellationToken));
-        Assert.Equal(Value.From("prefixbc3"), _evaluator.Evaluate("'prefix' | join(substr(val, start, 2), 1 + 2)", _context, TestContext.Current.CancellationToken));
+        Assert.Equal(Value.From("prefixbc3"), _evaluator.Evaluate("combine('prefix', substr(val, start, 2), 1 + 2)", _context, TestContext.Current.CancellationToken));
+        Assert.Equal(Value.From("prefixbc3"), _evaluator.Evaluate("'prefix' | combine(substr(val, start, 2), 1 + 2)", _context, TestContext.Current.CancellationToken));
     }
 
     [Fact]

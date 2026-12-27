@@ -37,6 +37,40 @@ public sealed class StringFunctionTests
         Assert.Equal(expected, Assert.IsType<Value.BooleanValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data);
     }
 
+    [Theory]
+    [InlineData("split('::a::::', '::')", "", "a", "", "")]
+    [InlineData("'a--b--' | split('--')", "a", "b", "")]
+    [InlineData("split('', ',')", "")]
+    [InlineData("'aXb' | split('x')", "aXb")]
+    public void SplitsOnAnOrdinalSeparatorAndPreservesEmptyFields(string expression, params string[] expected)
+    {
+        Assert.Equal(Value.Array(expected.Select(Value.From)),
+            _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("join(['a', '', 'b'], ':')", "a::b")]
+    [InlineData("['a', 'b'] | join('')", "ab")]
+    [InlineData("join([], ',')", "")]
+    [InlineData("'a::b::' | split('::') | join('::')", "a::b::")]
+    public void JoinsStringsInArrayOrder(string expression, string expected)
+    {
+        Assert.Equal(Value.From(expected), _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("startsWith('report.csv', 'report')", true)]
+    [InlineData("'report.csv' | startsWith('Report')", false)]
+    [InlineData("endsWith('report.csv', '.csv')", true)]
+    [InlineData("'report.csv' | endsWith('.CSV')", false)]
+    [InlineData("startsWith('', '')", true)]
+    [InlineData("'text' | endsWith('')", true)]
+    [InlineData("endsWith('a', 'ba')", false)]
+    public void ChecksOrdinalPrefixesAndSuffixes(string expression, bool expected)
+    {
+        Assert.Equal(Value.From(expected), _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public void UsesInvariantCasing()
     {
@@ -69,6 +103,17 @@ public sealed class StringFunctionTests
     [InlineData("name | contains")]
     [InlineData("name | contains(1)")]
     [InlineData("name | contains('old', 'new')")]
+    [InlineData("split('a', '')")]
+    [InlineData("split([], ',')")]
+    [InlineData("name | split(null)")]
+    [InlineData("join(['a', null], ',')")]
+    [InlineData("join([1], ',')")]
+    [InlineData("name | join(',')")]
+    [InlineData("join([], 1)")]
+    [InlineData("startsWith(1, '1')")]
+    [InlineData("endsWith(name, 1)")]
+    [InlineData("name | endsWith")]
+    [InlineData("name | startsWith('o', 'd')")]
     public void RejectsInvalidStringInputsAndArguments(string expression)
     {
         Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));

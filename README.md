@@ -70,24 +70,55 @@ Value restored = JsonSerializer.Deserialize<Value>(json, options)!;
 | Dictionary indexing with literal or computed string keys | `headers['content-type']` or `headers[key]` |
 | Null-safe access and fallback values | `order.customer?.name ?? 'Guest'` |
 | Zero-based array indexing | `order.items[val - 4].price` |
+| Member and index access on expression results | `first(order.items).name`, `[1, 2][0]`, or `(order.items \| first).price` |
 | Comparisons and Boolean logic | `val >= 1 && !(val >= 10)` |
-| Date comparisons | `order.dueDate < cutoff` |
+| Date literals and comparisons | `order.dueDate < @'2026-01-01'` |
+| Duration literals and arithmetic | `@'2026-01-01T09:30Z' + #'01:30:00'` |
 | Direct function calls | `len(substr('abcdef', 1, 5))` |
 | Function pipelines | `'abcdef' \| substr(1, 5) \| len` |
 | Array literals and aggregates | `sum([1, 2, 3])` or `[1, 2, 3] \| average` |
+| Object literals | `{customer: name, "queue number": val + 1}` |
 
 - Whole-number literals use Integer within the signed 64-bit range. Literals with a decimal point or a larger magnitude use Decimal within its range.
 - Integer addition, subtraction, multiplication, and negation use checked `long` arithmetic. Mixed arithmetic promotes to `decimal`, and division always returns Decimal. Arithmetic uses .NET decimal precision and rounding, including for non-terminating quotients. Overflow raises `OverflowException`. Division by zero raises `DivideByZeroException`.
 - Comparisons use `==`, `!=`, `<`, `<=`, `>`, and `>=`. Equality is structural, uses ordinal string comparison, and treats incompatible kinds as unequal. Ordered comparisons accept two numbers, two dates, or two durations. Ordering incompatible operands and using Null in arithmetic or Boolean operations raise `InvalidOperationException`.
-- Boolean operators require Boolean operands. `&&` and `||` short-circuit. Unary operators bind before pipes, pipes before binary arithmetic, and comparisons before `&&` and `||`. Use parentheses to group an expression.
+- Boolean operators require Boolean operands. `&&` and `||` short-circuit. Member and index access bind before unary operators, unary operators before pipes, pipes before binary arithmetic, and comparisons before `&&` and `||`. Use parentheses to group an expression.
 - Literals include `true`, `false`, `null`, and single- or double-quoted strings. Strings support backslash escapes for quotes, backslashes, newline, carriage return, and tab.
 - Array literals can contain expressions and other arrays. `[]` creates an empty array.
+- Object literals use comma-separated `key: expression` pairs in braces. `{}` creates an empty object. Keys can be bare names or quoted strings. Values can be any expression, including nested arrays and objects. Duplicate keys and trailing commas are syntax errors.
 - Object keys are case-sensitive. Missing variables and properties raise `KeyNotFoundException`. Array indexes must be whole numbers. Negative or out-of-bounds indexes raise `ArgumentOutOfRangeException`, and other invalid index types raise `InvalidOperationException`.
 - Dictionary brackets accept string keys, including keys with spaces, hyphens, or dots. A present key can return `null`. A missing key raises `KeyNotFoundException`.
-- `?.` returns `null` and skips the rest of the context path when its receiver is `null`. Use it at each hop that may have a null receiver, as in `order?.customer?.name`. A missing member on a non-null receiver still raises `KeyNotFoundException`.
+- Access can follow a literal, a function call, or a parenthesized expression, as in `[1, 2][0]`, `first(order.items)['name']`, and `(order.items | first).price`. Group a pipeline in parentheses to access its result. The same syntax works in templates, for example `{{ first(order.items).name }}`.
+- `?.` returns `null` and skips the rest of the access chain when its receiver is `null`. Use it at each hop that may have a null receiver, as in `order?.customer?.name`. Parentheses end a chain, so `(order?.customer)?.name` starts a new null-safe access. A missing member on a non-null receiver still raises `KeyNotFoundException`.
 - `??` evaluates the right operand only when the left operand is `null`. Values such as `false`, `0`, and `''` are kept. `??` binds after the other binary operators and pipes, and chains from right to left.
 
+### Constructing objects
+
+With the quick-start context, `{customer: name, "queue number": val + 1, flags: [true, null]}` returns an Object with customer `'Sam'`, queue number `5`, and the two flags. You can access properties on the result directly, as in `{ticket: {id: val + 1}}.ticket.id`, which returns `5`.
+
+Property values are evaluated in source order. The resulting object has case-sensitive keys, and its property order is unspecified. For example, the template `{{ {customer: name} }}` renders as `{"customer":"Sam"}`.
+
 ### Dates and durations
+
+Use `@'yyyy-MM-dd'` for a date literal at midnight UTC. Timestamps use `T` between the date and time and require either `Z` for UTC or a signed offset in `±HH:mm` form. Hours and minutes are required. Seconds are optional and can have one to seven fractional digits. A literal produces a DateTime value. Use `parseDate` to convert date strings supplied at runtime.
+
+| Expression | Result |
+| --- | --- |
+| `@'2026-01-01'` | `2026-01-01T00:00:00+00:00` |
+| `@'2026-01-01T09:30Z' == @'2026-01-01T15:00:00+05:30'` | `true` |
+| `@'2026-01-01T09:30:00+05:30' \| addDuration(#'01:30')` | `2026-01-01T11:00:00+05:30` |
+
+In a template, `{{ @'2026-01-01' | formatDate('yyyy-MM-dd') }}` renders as `2026-01-01`.
+
+Use `#'...'` for a Duration literal. It accepts the same invariant .NET `TimeSpan` text as `parseDuration`, including signed intervals, days, and fractional seconds. Invalid or out-of-range literals are rejected during parsing.
+
+| Expression | Result |
+| --- | --- |
+| `#'01:30' + #'00:15'` | Duration of 1 hour and 45 minutes |
+| `#'-00:01:30' \| totalMinutes` | `-1.5` |
+| `@'2026-01-01T09:30Z' + #'01:30:00'` | `2026-01-01T11:00:00+00:00` |
+
+In a template, `{{ #'00:00:01.5' }}` renders as `00:00:01.5000000`.
 
 Dates compare by UTC instant. Durations compare by tick count. Two durations can be added or subtracted, and unary minus negates a duration. Adding a duration to a date or subtracting one from a date preserves the timestamp's offset. Subtracting two dates returns the elapsed duration between their UTC instants. Out-of-range timestamp arithmetic raises `ArgumentOutOfRangeException`, and duration overflow raises `OverflowException`.
 
@@ -131,11 +162,90 @@ The signatures below show pipe form. For example, `value | round(2)` is equivale
 
 | Group | Functions | Behavior |
 | --- | --- | --- |
-| String | `len`, `substr(start, length)`, `trim`, `upper`, `lower`, `replace(old, new)`, `contains(value)` | Length and substring positions use UTF-16 code units. Substring positions are zero-based. Casing is invariant, and replacement and containment use case-sensitive ordinal matching. |
-| Math | `abs`, `round`, `round(places)`, `floor`, `ceil` | Results are decimals. `round` defaults to zero decimal places, accepts 0–28 places, and rounds midpoints to even. |
-| Date | `parseDate`, `parseDate(format)`, `formatDate(format)`, `addDays(days)` | Parsing and formatting use invariant culture. `parseDate` returns a DateTime value and assumes UTC when the text has no offset. `addDays` accepts signed whole days and preserves the input offset. |
-| Collection | `count`, `first`, `last`, `sum`, `min`, `max`, `average` | Accept Array values. The numeric aggregates return decimals. On empty collections, `count` and `sum` return zero. The other functions raise `InvalidOperationException`. |
+| String | `len`, `substr(start, length)`, `trim`, `upper`, `lower`, `replace(old, new)`, `contains(value)`, `split(separator)`, `startsWith(prefix)`, `endsWith(suffix)` | Length and zero-based substring positions use UTF-16 code units. Casing is invariant. String matching is case-sensitive and ordinal. |
+| Math | `abs`, `round`, `round(places)`, `floor`, `ceil`, `formatNumber(format)` | Arithmetic helpers return decimals. `round` defaults to zero decimal places, accepts 0–28 places, and rounds midpoints to even. `formatNumber` returns a string. |
+| Date | `parseDate`, `parseDate(format)`, `formatDate(format)`, `addDays(days)`, `addDuration(duration)` | Parsing and formatting use invariant culture. `parseDate` returns a DateTime value and assumes UTC when the text has no offset. Both addition functions preserve the input offset. |
+| Duration | `parseDuration`, `totalDays`, `totalHours`, `totalMinutes`, `totalSeconds` | Parse invariant .NET time interval text or convert a Duration to decimal units. |
+| Collection | `count`, `first`, `last`, `sum`, `min`, `max`, `average`, `contains(value)`, `join(separator)` | Accept Array values. `count` also accepts Object values. The numeric aggregates return decimals. On empty arrays, `count` and `sum` return zero, and `first`, `last`, `min`, `max`, and `average` raise `InvalidOperationException`. |
+| Object | `get(key)`, `hasKey(key)`, `keys` | Look up case-sensitive string keys or return all keys as an Array of strings in unspecified order. |
 | Conversion | `toNumber`, `toString`, `toBoolean` | Explicit conversions to decimal numbers, text, and Booleans. |
+
+### Numeric formatting
+
+`formatNumber(number, format)` takes an Integer or Decimal and a non-empty .NET numeric format string. It uses invariant culture and supports both standard formats and custom patterns. Integer-only formats such as `D` and `X` require an Integer input.
+
+| Expression | Result |
+| --- | --- |
+| `formatNumber(1234.5, 'N2')` | `'1,234.50'` |
+| `42 \| formatNumber('D5')` | `'00042'` |
+| `0.125 \| formatNumber('0.0%')` | `'12.5%'` |
+
+The same function works in templates, for example `{{ order.total \| formatNumber('N2') }}`.
+
+### Adding to dates
+
+`addDuration(date, duration)` takes a DateTime and a Duration and returns a DateTime at the original offset. Use a duration literal such as `#'01:30'` for a fixed value or `parseDuration(text)` for text supplied at runtime. It accepts negative and fractional durations. `addDays(date, days)` is a shortcut for signed whole-day counts.
+
+With `start` set to `2025-01-01T23:30:00+05:30`:
+
+| Expression | Result |
+| --- | --- |
+| `addDuration(start, #'01:30')` | `2025-01-02T01:00:00+05:30` |
+| `start \| addDuration(#'-00:15')` | `2025-01-01T23:15:00+05:30` |
+| `start \| addDays(1)` | `2025-01-02T23:30:00+05:30` |
+
+### Parsing and converting durations
+
+`parseDuration(text)` uses invariant .NET `TimeSpan` parsing. Common forms include a whole number of days, `hh:mm`, `hh:mm:ss`, and `d.hh:mm:ss`. Seconds can have fractional digits, and a leading minus sign makes the duration negative. Invalid or out-of-range text raises `FormatException`.
+
+| Expression | Result |
+| --- | --- |
+| `parseDuration('1.02:03:04')` | Duration of 1 day, 2 hours, 3 minutes, and 4 seconds |
+| `'-00:30:00' \| parseDuration` | Duration of negative 30 minutes |
+| `parseDuration('01:30') + parseDuration('00:15')` | Duration of 1 hour and 45 minutes |
+
+In a template, `{{ '00:00:01.5' | parseDuration }}` renders as `00:00:01.5000000`.
+
+`totalDays`, `totalHours`, `totalMinutes`, and `totalSeconds` each take one Duration and return the full elapsed amount in the requested unit as a Decimal, including fractions and the sign. A day is 24 hours. The functions divide the duration's ticks by the ticks per unit using decimal arithmetic.
+
+| Expression | Result |
+| --- | --- |
+| `totalDays(parseDuration('1.12:00:00'))` | `1.5` |
+| `'1.12:00:00' \| parseDuration \| totalHours` | `36` |
+| `totalMinutes(parseDuration('-00:01:30'))` | `-1.5` |
+| `'00:01:30.25' \| parseDuration \| totalSeconds` | `90.25` |
+
+### Collection and text helpers
+
+- Array `contains` uses the same equality rules as `==`, including structural equality and numeric equality across Integer and Decimal.
+- Object `count` and `keys` include properties whose values are `null`. An empty object has count zero and returns an empty key array.
+- `split` matches a non-empty string separator verbatim and preserves empty fields, including leading and trailing ones. Empty input yields one empty field.
+- `join` takes an Array of strings and a string separator. It preserves empty fields and returns an empty string for an empty array. The separator may be empty.
+- `startsWith` and `endsWith` return `true` for an empty prefix or suffix.
+
+| Expression | Result |
+| --- | --- |
+| `contains([1, 2], 2.0)` | `true` |
+| `count(order)` | `2` for the order in the quick start |
+| `order \| keys \| contains('items')` | `true` |
+| `split('a::b::', '::')` | `['a', 'b', '']` |
+| `['a', 'b'] \| join(', ')` | `'a, b'` |
+| `startsWith('report.csv', 'report')` | `true` |
+| `'report.csv' \| endsWith('.CSV')` | `false` |
+
+### Optional object lookups
+
+`get(object, key)` returns the stored value or `null` if the key is missing. `hasKey(object, key)` returns `true` for any present key, including one whose value is `null`. Both functions require an Object and a String key.
+
+For a `headers` object with `content-type` set to `'application/json'`, `etag` set to `null`, and no `accept` key:
+
+| Expression | Result |
+| --- | --- |
+| `get(headers, 'content-type')` | `'application/json'` |
+| `(headers \| get('accept')) ?? 'text/plain'` | `'text/plain'` |
+| `headers \| get('etag')` | `null` |
+| `hasKey(headers, 'accept')` | `false` |
+| `headers \| hasKey('etag')` | `true` |
 
 ### Type conversions
 
@@ -148,6 +258,8 @@ The signatures below show pipe form. For example, `value | round(2)` is equivale
 
 `RegisterFunction` associates a case-sensitive name with an `ExpressionFunction` delegate on one evaluator instance. The delegate receives a `Value` input and an `IReadOnlyList<Value>` of evaluated additional arguments in order. It returns a `Value`. Function names must be valid expression identifiers. Duplicate registrations raise `ArgumentException`.
 
+If your application registered a custom `keys`, `split`, `join`, `startsWith`, or `endsWith` function, rename the registration and update the expressions that call it. These names are now used by built-ins.
+
 ~~~csharp
 ExpressionFunction greet = (input, arguments) =>
     Value.From($"{((Value.StringValue)arguments[0]).Data} {((Value.StringValue)input).Data}");
@@ -159,9 +271,9 @@ evaluator.Evaluate("greet(name, 'Hello')", context);  // "Hello Sam"
 
 ## Templates
 
-`TemplateEngine` provides the template APIs `Validate`, `Parse`, and `Evaluate` in the same assembly as `ExpressionEvaluator`. Construct it with an evaluator to use that instance's registered functions and resource limits. Each render shares one evaluation budget across template nodes, loops, and embedded expressions.
+`TemplateEngine` provides the template APIs `Validate`, `Parse`, and `Evaluate` in the same assembly as `ExpressionEvaluator`. Construct it with an evaluator to use that instance's registered functions and resource limits.
 
-`TemplateEngine.Evaluate` returns a string. It evaluates `{{ expression }}` placeholders with the supplied context. Surrounding text and whitespace are preserved. Results share the invariant formatting used by `toString`. Null renders as empty text, Booleans as `True` or `False`, numbers with invariant decimal formatting, and strings as supplied. Dates use the invariant `DateTimeOffset` display with the offset, and durations use the `c` format. Arrays and objects render as compact native JSON, with round-trip date strings inside collections. Object property order is unspecified.
+`TemplateEngine.Evaluate` returns a string. It evaluates `{{ expression }}` placeholders with the supplied context. Surrounding text and whitespace are preserved by default. Results share the invariant formatting used by `toString`. Null renders as empty text, Booleans as `True` or `False`, numbers with invariant decimal formatting, and strings as supplied. Dates use the invariant `DateTimeOffset` display with the offset, and durations use the `c` format. Arrays and objects render as compact native JSON, with round-trip date strings inside collections. Object property order is unspecified.
 
 ~~~text
 {% if order.customer.status == 'approved' %}
@@ -185,7 +297,24 @@ No items.
 
 ### Comments
 
-`{# ... #}` adds a comment. Comment content can span lines and is ignored during validation and rendering. The first `#}` closes the comment. Surrounding whitespace is preserved.
+`{# ... #}` adds a comment. Comment content can span lines and is ignored during validation and rendering. The first `#}` closes the comment.
+
+### Raw blocks
+
+`{% raw %}` emits its contents as literal text through the first `{% endraw %}` tag. Use a raw block to show template examples or to emit text containing another language's delimiters. For example, `{% raw %}Hello {{ name }}{% endraw %}` renders as `Hello {{ name }}`.
+
+### Whitespace trimming
+
+Put `~` immediately after an opening delimiter to trim whitespace before the tag, or immediately before a closing delimiter to trim whitespace after it. The markers can be used independently on placeholders, directives, and comments. Trimming removes contiguous source whitespace, including line breaks, and stops at the next tag or non-whitespace character. Spaces inside a substituted value are preserved.
+
+~~~text
+A
+  {{~ 'B' ~}}
+  {#~ this comment produces no output ~#}
+C
+~~~
+
+This renders `ABC`. Raw block tags also accept trim markers. For example, `{% raw ~%} {{ name }} {%~ endraw %}` trims the edges of the raw content and renders `{{ name }}`.
 
 ## Validate before running
 
@@ -216,16 +345,13 @@ templates.Evaluate(greeting, context); // "Hello Sam"
 templates.Evaluate(greeting, new Dictionary<string, Value> { ["name"] = Value.From("Lee") }); // "Hello Lee"
 ~~~
 
-Parsing captures syntax only. The evaluator used for each run supplies the function registry and limits, and each run gets a fresh budget and template scope. Parsing and evaluation both accept optional cancellation tokens. A parsed template checks syntax in every embedded expression up front, including branches a particular render may skip. Use `TemplateEngine.Validate` or `ExpressionEvaluator.ValidateExpression` when you want structured diagnostics.
+Parsing captures syntax only. The evaluator used for each run supplies the function registry and limits. Each render tracks its own loop iterations and output length. Parsing and evaluation both accept optional cancellation tokens. A parsed template checks syntax in every embedded expression up front, including branches a particular render may skip. Use `TemplateEngine.Validate` or `ExpressionEvaluator.ValidateExpression` when you want structured diagnostics.
 
 ## Evaluation limits and cancellation
-
-Each evaluation or render gets its own budget. A template shares that budget across its placeholders, conditions, functions, and nested loops.
 
 | Limit | Default | What it counts |
 | --- | ---: | --- |
 | `MaxInputLength` | 65,536 | Expression or template source length in UTF-16 code units. |
-| `MaxEvaluationSteps` | 100,000 | Evaluated expression and template nodes, context path segments, and loop iterations, plus work such as aggregate items and characters processed or added by built-ins. |
 | `MaxLoopIterations` | 10,000 | Total iterations across all loops in one render. |
 | `MaxTemplateOutputLength` | 1,048,576 | Rendered UTF-16 code units, including literal text and substitutions. |
 
@@ -236,7 +362,6 @@ using var cancellation = new System.Threading.CancellationTokenSource(System.Tim
 var limited = new ExpressionEvaluator(new EvaluationLimits
 {
     MaxInputLength = 8_192,
-    MaxEvaluationSteps = 20_000,
     MaxLoopIterations = 500,
     MaxTemplateOutputLength = 32_768
 });
@@ -246,7 +371,7 @@ string output = limitedTemplates.Evaluate("Hello {{ name }}", context, cancellat
 Value value = limited.Evaluate("val + 1", context, cancellation.Token);
 ~~~
 
-Cancellation throws `OperationCanceledException`. It is cooperative. A synchronous custom function must return before the evaluator can resume checking the token. CLR collection snapshots are taken before evaluation.
+Cancellation is cooperative and throws `OperationCanceledException`. The evaluator checks the token before and after built-in and custom function calls. CLR collection snapshots are taken before evaluation.
 
 ## Build and test
 

@@ -99,17 +99,4 @@ public sealed class ConversionFunctionTests
     {
         Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, _context, Cancellation));
     }
-
-    [Theory]
-    [InlineData("toNumber('123')")]
-    [InlineData("'true' | toBoolean")]
-    public void AccountsForParsingTextInTheEvaluationBudget(string expression)
-    {
-        var limited = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 4 });
-
-        var error = Assert.Throws<EvaluationLimitExceededException>(
-            () => limited.Evaluate(expression, _context, Cancellation));
-
-        Assert.Equal(nameof(EvaluationLimits.MaxEvaluationSteps), error.LimitName);
-    }
 }

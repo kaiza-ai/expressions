@@ -17,6 +17,9 @@ public sealed class CollectionFunctionTests
         ["emptyArray"] = Value.From(Array.Empty<int>()),
         ["emptyList"] = Value.From(new List<string>()),
         ["emptyNumbers"] = Value.From(new List<decimal>()),
+        ["record"] = Value.From(new Dictionary<string, object?> { ["Name"] = "Notebook", ["name"] = null }),
+        ["copy"] = Value.From(new Dictionary<string, object?> { ["name"] = null, ["Name"] = "Notebook" }),
+        ["emptyObject"] = Value.Object([]),
     };
 
     [Theory]
@@ -30,9 +33,44 @@ public sealed class CollectionFunctionTests
     [InlineData("last(numbers)", 30)]
     [InlineData("emptyArray | count", 0)]
     [InlineData("count(emptyList)", 0)]
+    [InlineData("count(record)", 2)]
+    [InlineData("record | count", 2)]
+    [InlineData("count(emptyObject)", 0)]
     public void ReturnsCountsAndPreservesNumericElementTypes(string expression, int expected)
     {
         Assert.Equal(expected, Assert.IsType<Value.IntegerValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken)).Data);
+    }
+
+    [Theory]
+    [InlineData("contains([1, 2], 2.0)", true)]
+    [InlineData("nullableItems | contains(null)", true)]
+    [InlineData("contains([[1, 2], [3]], [1.0, 2])", true)]
+    [InlineData("[record] | contains(copy)", true)]
+    [InlineData("contains([], null)", false)]
+    [InlineData("['Notebook'] | contains('notebook')", false)]
+    public void ChecksArrayMembershipUsingExpressionEquality(string expression, bool expected)
+    {
+        Assert.Equal(Value.From(expected), _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("keys(record)")]
+    [InlineData("record | keys")]
+    public void ReturnsAllObjectKeysRegardlessOfTheirValues(string expression)
+    {
+        var keys = Assert.IsType<Value.ArrayValue>(_evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
+
+        Assert.Equal(2, keys.Data.Length);
+        Assert.Contains(Value.From("Name"), keys.Data);
+        Assert.Contains(Value.From("name"), keys.Data);
+    }
+
+    [Fact]
+    public void ReturnsAnEmptyArrayForAnEmptyObject()
+    {
+        var keys = Assert.IsType<Value.ArrayValue>(_evaluator.Evaluate("keys(emptyObject)", _context, TestContext.Current.CancellationToken));
+
+        Assert.Empty(keys.Data);
     }
 
     [Theory]
@@ -67,6 +105,11 @@ public sealed class CollectionFunctionTests
 
     [Theory]
     [InlineData("count(null)")]
+    [InlineData("record | count(1)")]
+    [InlineData("keys(items)")]
+    [InlineData("record | keys('Name')")]
+    [InlineData("contains(record, 'Name')")]
+    [InlineData("items | contains")]
     [InlineData("'text' | first")]
     [InlineData("last(42)")]
     [InlineData("numbers | count(1)")]

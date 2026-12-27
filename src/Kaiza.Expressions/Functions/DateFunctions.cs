@@ -4,21 +4,13 @@ namespace Kaiza.Expressions.Functions;
 
 internal static class DateFunctions
 {
-    internal static void Register(ExpressionEvaluator evaluator)
-    {
-        evaluator.RegisterBudgetedFunction("parseDate", ParseDate);
-        evaluator.RegisterBudgetedFunction("formatDate", FormatDate);
-        evaluator.RegisterFunction("addDays", AddDays);
-    }
-
-    private static Value ParseDate(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
+    internal static Value ParseDate(Value input, IReadOnlyList<Value> arguments)
     {
         if (arguments.Count > 1)
             throw new InvalidOperationException("parseDate requires a string input and accepts one optional format.");
 
         string text = FunctionArguments.RequireText("parseDate", input);
         string? format = arguments.Count == 0 ? null : RequireFormat("parseDate", arguments[0]);
-        budget.ChargeSteps((long)text.Length + (format?.Length ?? 0));
 
         const DateTimeStyles styles = DateTimeStyles.AssumeUniversal;
         DateTimeOffset date;
@@ -32,16 +24,15 @@ internal static class DateFunctions
         return Value.From(date);
     }
 
-    private static Value FormatDate(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
+    internal static Value FormatDate(Value input, IReadOnlyList<Value> arguments)
     {
         FunctionArguments.RequireCount("formatDate", arguments, 1);
         string format = RequireFormat("formatDate", arguments[0]);
-        budget.ChargeSteps(format.Length);
         DateTimeOffset date = FunctionArguments.Require<Value.DateTimeValue>("formatDate", input, "a date").Data;
         return Value.From(date.ToString(format, CultureInfo.InvariantCulture));
     }
 
-    private static Value AddDays(Value input, IReadOnlyList<Value> arguments)
+    internal static Value AddDays(Value input, IReadOnlyList<Value> arguments)
     {
         FunctionArguments.RequireCount("addDays", arguments, 1);
 
@@ -51,6 +42,14 @@ internal static class DateFunctions
 
         DateTimeOffset date = FunctionArguments.Require<Value.DateTimeValue>("addDays", input, "a date").Data;
         return Value.From(date.AddDays((int)days));
+    }
+
+    internal static Value AddDuration(Value input, IReadOnlyList<Value> arguments)
+    {
+        FunctionArguments.RequireCount("addDuration", arguments, 1);
+        DateTimeOffset date = FunctionArguments.Require<Value.DateTimeValue>("addDuration", input, "a date").Data;
+        TimeSpan duration = FunctionArguments.Require<Value.DurationValue>("addDuration", arguments[0], "a duration").Data;
+        return Value.From(date + duration);
     }
 
     private static string RequireFormat(string name, Value value)

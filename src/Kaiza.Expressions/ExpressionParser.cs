@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using Kaiza.Expressions.Functions;
 
 namespace Kaiza.Expressions;
 
@@ -7,6 +8,8 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
 {
     private const int PipePrecedence = 8;
     private const int UnaryPrecedence = 9;
+    private static readonly string[] TimestampFormats =
+        ["yyyy-MM-dd'T'HH:mmK", "yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK"];
     private readonly ExpressionLexer _lexer = new(source, cancellationToken);
     private Token _current;
 
@@ -25,7 +28,7 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw Expected("a less deeply nested expression");
 
-        ExpressionNode left = ParseOperand();
+        ExpressionNode left = ParseAccessPath(ParseOperand());
         for (int precedence = GetPrecedence(_current.Kind);
              precedence >= minimumPrecedence;
              precedence = GetPrecedence(_current.Kind))
@@ -82,6 +85,50 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
         return new ArrayLiteralNode(elements);
     }
 
+    private ObjectLiteralNode ParseObjectLiteral()
+    {
+        Advance();
+        if (_current.Kind == TokenKind.CloseBrace)
+        {
+            Advance();
+            return new ObjectLiteralNode([]);
+        }
+
+        var properties = new List<ObjectProperty>();
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        while (true)
+        {
+            Token key = _current;
+            string name = key.Kind switch
+            {
+                TokenKind.String => key.StringValue!,
+                TokenKind.Identifier or TokenKind.True or TokenKind.False or TokenKind.Null =>
+                    source.Substring(key.Position, key.Length),
+                _ => throw Expected("an object key")
+            };
+
+            if (!keys.Add(name))
+                throw new SourceSyntaxException($"Duplicate object key '{name}'", key.Position, key.Length);
+
+            Advance();
+            if (_current.Kind != TokenKind.Colon)
+                throw Expected("':'");
+
+            Advance();
+            properties.Add(new ObjectProperty(name, ParseExpression()));
+
+            if (_current.Kind == TokenKind.CloseBrace)
+            {
+                Advance();
+                return new ObjectLiteralNode(properties);
+            }
+            if (_current.Kind != TokenKind.Comma)
+                throw Expected("',' or '}'");
+
+            Advance();
+        }
+    }
+
     private void ParseExpressionList(List<ExpressionNode> expressions, TokenKind closingToken, string expected)
     {
         if (_current.Kind == closingToken)
@@ -126,6 +173,8 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
                 return expression;
             case TokenKind.OpenBracket:
                 return ParseArrayLiteral();
+            case TokenKind.OpenBrace:
+                return ParseObjectLiteral();
             case TokenKind.Number:
                 var digits = source.AsSpan(token.Position, token.Length);
                 if (long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out long integer))
@@ -143,6 +192,14 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
             case TokenKind.String:
                 Advance();
                 return new LiteralNode(Value.From(token.StringValue));
+            case TokenKind.Date:
+                return ParseDateLiteral(token);
+            case TokenKind.Duration:
+                if (!DurationFunctions.TryParseDurationText(token.StringValue!, out TimeSpan duration))
+                    throw new SourceSyntaxException("Invalid duration literal", token.Position, token.Length);
+
+                Advance();
+                return new LiteralNode(Value.From(duration));
             case TokenKind.Identifier:
                 return ParseNamedOperand();
             case TokenKind.True:
@@ -157,17 +214,61 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
         }
     }
 
+    private LiteralNode ParseDateLiteral(Token token)
+    {
+        ReadOnlySpan<char> text = token.StringValue.AsSpan();
+        const DateTimeStyles styles = DateTimeStyles.AssumeUniversal;
+        DateTimeOffset date;
+        if (text.Length == 10)
+        {
+            if (!DateTimeOffset.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, styles, out date))
+                throw new SourceSyntaxException("Invalid date literal. Expected yyyy-MM-dd", token.Position, token.Length);
+        }
+        else
+        {
+            int offsetStart = GetTimestampOffsetStart(text);
+            if (offsetStart < 16 || text[10] != 'T' || text[offsetStart - 1] == '.' ||
+                !DateTimeOffset.TryParseExact(text, TimestampFormats, CultureInfo.InvariantCulture, styles, out date))
+            {
+                throw new SourceSyntaxException("Invalid date literal. Expected a date or an ISO timestamp with Z or ±HH:mm",
+                    token.Position, token.Length);
+            }
+        }
+
+        Advance();
+        return new LiteralNode(Value.From(date));
+    }
+
+    private static int GetTimestampOffsetStart(ReadOnlySpan<char> text)
+    {
+        if (!text.IsEmpty && text[^1] == 'Z')
+            return text.Length - 1;
+
+        if (text.Length >= 6 && text[^6] is '+' or '-' && text[^3] == ':' &&
+            char.IsAsciiDigit(text[^5]) && char.IsAsciiDigit(text[^4]) &&
+            char.IsAsciiDigit(text[^2]) && char.IsAsciiDigit(text[^1]))
+        {
+            return text.Length - 6;
+        }
+
+        return -1;
+    }
+
     private ExpressionNode ParseNamedOperand()
     {
         Token root = Advance();
         string name = source.Substring(root.Position, root.Length);
-        if (_current.Kind == TokenKind.OpenParenthesis)
-            return ParseFunctionCall(name);
+        return _current.Kind == TokenKind.OpenParenthesis
+            ? ParseFunctionCall(name)
+            : new VariableNode(name);
+    }
 
+    private ExpressionNode ParseAccessPath(ExpressionNode receiver)
+    {
         if (!IsPathAccess(_current.Kind))
-            return new VariableNode(name, Array.Empty<ContextAccess>());
+            return receiver;
 
-        var path = new List<ContextAccess>();
+        var path = new List<AccessSegment>();
         while (IsPathAccess(_current.Kind))
         {
             TokenKind access = Advance().Kind;
@@ -189,7 +290,7 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
             path.Add(new MemberAccess(source.Substring(member.Position, member.Length), access == TokenKind.NullSafeDot));
         }
 
-        return new VariableNode(name, path);
+        return new AccessPathNode(receiver, path);
     }
 
     private static bool IsPathAccess(TokenKind kind) =>

@@ -67,28 +67,6 @@ public sealed class TemplateEngineTests
         Assert.Equal("", templates.Evaluate(source, EmptyContext, Cancellation));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void SharesTheBudgetAcrossTemplateNodesAndEmbeddedExpressions(bool parsed)
-    {
-        var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 5 });
-        var templates = new TemplateEngine(evaluator);
-        const string source = "{% for item in items %}{{item}}{% endfor %}";
-        ParsedTemplate template = templates.Parse(source, Cancellation);
-        var oneItem = new Dictionary<string, Value> { ["items"] = Value.From(new[] { 7 }) };
-        var twoItems = new Dictionary<string, Value> { ["items"] = Value.From(new[] { 7, 8 }) };
-
-        string Render(IReadOnlyDictionary<string, Value> context) => parsed
-            ? templates.Evaluate(template, context, Cancellation)
-            : templates.Evaluate(source, context, Cancellation);
-
-        Assert.Equal("7", Render(oneItem));
-        var error = Assert.Throws<EvaluationLimitExceededException>(() => Render(twoItems));
-        Assert.Equal(nameof(EvaluationLimits.MaxEvaluationSteps), error.LimitName);
-        Assert.Equal("7", Render(oneItem));
-    }
-
     [Fact]
     public void EnforcesInputOutputAndLoopLimitsFromTheEvaluator()
     {

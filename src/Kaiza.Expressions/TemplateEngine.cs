@@ -18,7 +18,7 @@ public sealed class TemplateEngine
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(template);
-        return SourceValidation.Validate(template, _evaluator.MaxInputLength, cancellationToken,
+        return SourceValidation.Validate(template, _evaluator.Limits.MaxInputLength, cancellationToken,
             inspect => TemplateParser.ValidateSyntax(template, cancellationToken, inspect));
     }
 
@@ -27,7 +27,7 @@ public sealed class TemplateEngine
     public ParsedTemplate Parse(string template, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(template);
-        _evaluator.CreateBudget(template.Length, cancellationToken);
+        _evaluator.CheckInputLength(template.Length, cancellationToken);
 
         try
         {
@@ -54,8 +54,8 @@ public sealed class TemplateEngine
         ArgumentNullException.ThrowIfNull(template);
         ArgumentNullException.ThrowIfNull(context);
 
-        EvaluationBudget budget = _evaluator.CreateBudget(template.SourceLength, cancellationToken);
-        return TemplateRenderer.Render(template, _evaluator, context, budget);
+        _evaluator.CheckInputLength(template.SourceLength, cancellationToken);
+        return TemplateRenderer.Render(template, _evaluator, context, cancellationToken);
     }
 
     /// <summary>Renders a template against a dictionary of bindings.</summary>
@@ -67,7 +67,6 @@ public sealed class TemplateEngine
     }
 
     /// <summary>Renders placeholders, conditional blocks, and collection loops.</summary>
-    /// <remarks>Expressions and template rendering share one evaluation budget per call.</remarks>
     /// <exception cref="FormatException">A block, placeholder, or evaluated expression has invalid syntax.</exception>
     /// <exception cref="EvaluationLimitExceededException">Rendering exceeded a configured limit.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
@@ -77,7 +76,7 @@ public sealed class TemplateEngine
         ArgumentNullException.ThrowIfNull(template);
         ArgumentNullException.ThrowIfNull(context);
 
-        EvaluationBudget budget = _evaluator.CreateBudget(template.Length, cancellationToken);
+        _evaluator.CheckInputLength(template.Length, cancellationToken);
         try
         {
             var nodes = TemplateParser.ParseNodes(template, cancellationToken);
@@ -93,7 +92,7 @@ public sealed class TemplateEngine
                 return node;
             }
 
-            return TemplateRenderer.Render(nodes, template.Length, GetExpression, _evaluator, context, budget);
+            return TemplateRenderer.Render(nodes, template.Length, GetExpression, _evaluator, context, cancellationToken);
         }
         catch (SourceSyntaxException error)
         {

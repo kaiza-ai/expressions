@@ -4,68 +4,76 @@ using static Kaiza.Expressions.TemplateSyntax;
 
 namespace Kaiza.Expressions;
 
-internal static class TemplateRenderer
+internal sealed class TemplateRenderer
 {
     private const string LoopMetadataName = "loop";
+    private readonly StringBuilder _result;
+    private readonly Func<string, ExpressionNode> _getExpression;
+    private readonly ExpressionEvaluator _evaluator;
+    private readonly CancellationToken _cancellationToken;
+    private int _remainingIterations;
+
+    private TemplateRenderer(int sourceLength, Func<string, ExpressionNode> getExpression,
+        ExpressionEvaluator evaluator, CancellationToken cancellationToken)
+    {
+        _result = new StringBuilder(Math.Min(sourceLength, evaluator.Limits.MaxTemplateOutputLength));
+        _getExpression = getExpression;
+        _evaluator = evaluator;
+        _cancellationToken = cancellationToken;
+        _remainingIterations = evaluator.Limits.MaxLoopIterations;
+    }
 
     internal static string Render(ParsedTemplate template, ExpressionEvaluator evaluator,
-        IReadOnlyContext context, EvaluationBudget budget) =>
+        IReadOnlyContext context, CancellationToken cancellationToken) =>
         Render(template.Nodes, template.SourceLength, expression => template.Expressions[expression],
-            evaluator, context, budget);
+            evaluator, context, cancellationToken);
 
     internal static string Render(IReadOnlyList<Node> nodes, int sourceLength, Func<string, ExpressionNode> getExpression,
         ExpressionEvaluator evaluator, IReadOnlyContext context,
-        EvaluationBudget budget)
+        CancellationToken cancellationToken)
     {
-        var result = new StringBuilder(Math.Min(sourceLength, budget.MaxTemplateOutputLength));
-        Value Evaluate(string expression, IReadOnlyContext scope) =>
-            evaluator.EvaluateNode(getExpression(expression), scope, budget);
-
-        RenderNodes(nodes, result, Evaluate, context, budget);
-        budget.CancellationToken.ThrowIfCancellationRequested();
-        return result.ToString();
+        var renderer = new TemplateRenderer(sourceLength, getExpression, evaluator, cancellationToken);
+        renderer.RenderNodes(nodes, context);
+        cancellationToken.ThrowIfCancellationRequested();
+        return renderer._result.ToString();
     }
 
-    private static void RenderNodes(IReadOnlyList<Node> nodes, StringBuilder result,
-        Func<string, IReadOnlyContext, Value> evaluate, IReadOnlyContext context, EvaluationBudget budget)
+    private Value Evaluate(string expression, IReadOnlyContext context) =>
+        _evaluator.EvaluateNode(_getExpression(expression), context, _cancellationToken);
+
+    private void RenderNodes(IReadOnlyList<Node> nodes, IReadOnlyContext context)
     {
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw new InvalidOperationException("The template is too deeply nested to render.");
 
         foreach (Node node in nodes)
         {
-            budget.ChargeSteps();
+            _cancellationToken.ThrowIfCancellationRequested();
             switch (node)
             {
                 case Text text:
-                    Append(result, text.Value, budget);
+                    ValueText.AppendText(_result, text.Value, _evaluator.Limits.MaxTemplateOutputLength);
                     break;
                 case Placeholder placeholder:
-                    ValueText.Append(result, evaluate(placeholder.Expression, context), budget);
+                    ValueText.Append(_result, Evaluate(placeholder.Expression, context), _cancellationToken,
+                        _evaluator.Limits.MaxTemplateOutputLength);
                     break;
                 case Conditional conditional:
-                    RenderNodes(SelectBranch(conditional, evaluate, context), result, evaluate, context, budget);
+                    RenderNodes(SelectBranch(conditional, context), context);
                     break;
                 case Loop loop:
-                    RenderLoop(loop, result, evaluate, context, budget);
+                    RenderLoop(loop, context);
                     break;
             }
         }
     }
 
-    private static void Append(StringBuilder result, string? value, EvaluationBudget budget)
-    {
-        budget.CheckOutput(result.Length, value?.Length ?? 0);
-        result.Append(value);
-    }
-
-    private static IReadOnlyList<Node> SelectBranch(Conditional conditional,
-        Func<string, IReadOnlyContext, Value> evaluate, IReadOnlyContext context)
+    private IReadOnlyList<Node> SelectBranch(Conditional conditional, IReadOnlyContext context)
     {
         foreach (ConditionalBranch branch in conditional.Branches)
         {
             Directive directive = branch.Directive;
-            if (evaluate(directive.Expression, context) is not Value.BooleanValue matches)
+            if (Evaluate(directive.Expression, context) is not Value.BooleanValue matches)
                 throw new InvalidOperationException(
                     $"The {directive.Name} condition at position {directive.Position} must return a Boolean.");
             if (matches.Data)
@@ -75,10 +83,9 @@ internal static class TemplateRenderer
         return conditional.ElseBody;
     }
 
-    private static void RenderLoop(Loop loop, StringBuilder result,
-        Func<string, IReadOnlyContext, Value> evaluate, IReadOnlyContext context, EvaluationBudget budget)
+    private void RenderLoop(Loop loop, IReadOnlyContext context)
     {
-        (IEnumerable<Value> Items, int Count) collection = evaluate(loop.Collection, context) switch
+        (IEnumerable<Value> Items, int Count) collection = Evaluate(loop.Collection, context) switch
         {
             Value.ArrayValue array => (array.Data, array.Data.Length),
             Value.ObjectValue obj => (obj.Data.Select(pair => Value.Object(new Dictionary<string, Value>
@@ -91,7 +98,7 @@ internal static class TemplateRenderer
 
         if (collection.Count == 0)
         {
-            RenderNodes(loop.EmptyBody, result, evaluate, context, budget);
+            RenderNodes(loop.EmptyBody, context);
             return;
         }
 
@@ -99,7 +106,11 @@ internal static class TemplateRenderer
         int index = 0;
         foreach (Value item in collection.Items)
         {
-            budget.ChargeIteration();
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (_remainingIterations == 0)
+                throw new EvaluationLimitExceededException(nameof(EvaluationLimits.MaxLoopIterations),
+                    _evaluator.Limits.MaxLoopIterations);
+            _remainingIterations--;
             loopContext.Set(loop.Variable, item);
             loopContext.Set(LoopMetadataName, Value.Object(new Dictionary<string, Value>
             {
@@ -107,7 +118,7 @@ internal static class TemplateRenderer
                 ["first"] = Value.From(index == 0),
                 ["last"] = Value.From(index == collection.Count - 1)
             }));
-            RenderNodes(loop.Body, result, evaluate, loopContext, budget);
+            RenderNodes(loop.Body, loopContext);
             index++;
         }
     }
