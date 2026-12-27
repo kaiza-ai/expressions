@@ -7,36 +7,35 @@ namespace Kaiza.Expressions;
 
 internal static class ValueText
 {
-    internal static string Format(Value value, EvaluationBudget budget)
+    internal static string Format(Value value, CancellationToken cancellationToken)
     {
         var result = new StringBuilder();
-        Append(result, value, budget, limitOutput: false);
+        Append(result, value, cancellationToken);
         return result.ToString();
     }
 
-    internal static void Append(StringBuilder result, Value value, EvaluationBudget budget, bool limitOutput = true)
+    internal static void AppendText(StringBuilder result, string text, int? maxOutputLength)
     {
-        void Write(string text)
-        {
-            if (limitOutput)
-                budget.CheckOutput(result.Length, text.Length);
-            result.Append(text);
-        }
+        CheckOutputLength(result.Length, text.Length, maxOutputLength);
+        result.Append(text);
+    }
+
+    internal static void Append(StringBuilder result, Value value, CancellationToken cancellationToken,
+        int? maxOutputLength = null)
+    {
+        void Write(string text) => AppendText(result, text, maxOutputLength);
 
         void WriteQuoted(string text)
         {
-            if (limitOutput)
-                budget.CheckOutput(result.Length, text.Length);
-            budget.ChargeSteps(text.Length);
+            CheckOutputLength(result.Length, text.Length, maxOutputLength);
             Write(JsonSerializer.Serialize(text));
         }
 
         void WriteValue(Value item, bool nested)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
                 throw new InvalidOperationException("The value is too deeply nested to format.");
-            if (nested)
-                budget.ChargeSteps();
 
             switch (item)
             {
@@ -80,6 +79,12 @@ internal static class ValueText
         }
 
         WriteValue(value, nested: false);
+    }
+
+    private static void CheckOutputLength(int currentLength, int additionalLength, int? maxOutputLength)
+    {
+        if (maxOutputLength is int limit && additionalLength > limit - currentLength)
+            throw new EvaluationLimitExceededException(nameof(EvaluationLimits.MaxTemplateOutputLength), limit);
     }
 
     private static string FormatScalar(Value value, bool nested) => value switch

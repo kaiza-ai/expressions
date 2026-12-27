@@ -107,16 +107,4 @@ public sealed class DurationFunctionTests
     {
         Assert.Throws<InvalidOperationException>(() => _evaluator.Evaluate(expression, Context, Cancellation));
     }
-
-    [Fact]
-    public void ChargesForTheInputText()
-    {
-        const string expression = "parseDuration('01:30')";
-        var exact = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 7 });
-        var below = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 6 });
-
-        Assert.Equal(Value.From(TimeSpan.FromMinutes(90)), exact.Evaluate(expression, Context, Cancellation));
-        var error = Assert.Throws<EvaluationLimitExceededException>(() => below.Evaluate(expression, Context, Cancellation));
-        Assert.Equal(nameof(EvaluationLimits.MaxEvaluationSteps), error.LimitName);
-    }
 }

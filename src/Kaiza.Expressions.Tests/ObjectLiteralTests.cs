@@ -100,16 +100,4 @@ public sealed class ObjectLiteralTests
         Assert.Equal(new SourceSpan(template.IndexOf("'a'", StringComparison.Ordinal), 3), diagnostic.Span);
         Assert.Contains("Duplicate object key", diagnostic.Message);
     }
-
-    [Fact]
-    public void ChargesForEachKeyAndValue()
-    {
-        const string expression = "{abc: 1}";
-        var exact = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 5 });
-        var below = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 4 });
-
-        Assert.Equal(Value.From(1), Assert.IsType<Value.ObjectValue>(exact.Evaluate(expression, Context, Cancellation)).Data["abc"]);
-        var error = Assert.Throws<EvaluationLimitExceededException>(() => below.Evaluate(expression, Context, Cancellation));
-        Assert.Equal(nameof(EvaluationLimits.MaxEvaluationSteps), error.LimitName);
-    }
 }

@@ -250,7 +250,7 @@ evaluator.Evaluate("greet(name, 'Hello')", context);  // "Hello Sam"
 
 ## Templates
 
-`TemplateEngine` provides the template APIs `Validate`, `Parse`, and `Evaluate` in the same assembly as `ExpressionEvaluator`. Construct it with an evaluator to use that instance's registered functions and resource limits. Each render shares one evaluation budget across template nodes, loops, and embedded expressions.
+`TemplateEngine` provides the template APIs `Validate`, `Parse`, and `Evaluate` in the same assembly as `ExpressionEvaluator`. Construct it with an evaluator to use that instance's registered functions and resource limits.
 
 `TemplateEngine.Evaluate` returns a string. It evaluates `{{ expression }}` placeholders with the supplied context. Surrounding text and whitespace are preserved by default. Results share the invariant formatting used by `toString`. Null renders as empty text, Booleans as `True` or `False`, numbers with invariant decimal formatting, and strings as supplied. Dates use the invariant `DateTimeOffset` display with the offset, and durations use the `c` format. Arrays and objects render as compact native JSON, with round-trip date strings inside collections. Object property order is unspecified.
 
@@ -324,16 +324,13 @@ templates.Evaluate(greeting, context); // "Hello Sam"
 templates.Evaluate(greeting, new Dictionary<string, Value> { ["name"] = Value.From("Lee") }); // "Hello Lee"
 ~~~
 
-Parsing captures syntax only. The evaluator used for each run supplies the function registry and limits, and each run gets a fresh budget and template scope. Parsing and evaluation both accept optional cancellation tokens. A parsed template checks syntax in every embedded expression up front, including branches a particular render may skip. Use `TemplateEngine.Validate` or `ExpressionEvaluator.ValidateExpression` when you want structured diagnostics.
+Parsing captures syntax only. The evaluator used for each run supplies the function registry and limits. Each render tracks its own loop iterations and output length. Parsing and evaluation both accept optional cancellation tokens. A parsed template checks syntax in every embedded expression up front, including branches a particular render may skip. Use `TemplateEngine.Validate` or `ExpressionEvaluator.ValidateExpression` when you want structured diagnostics.
 
 ## Evaluation limits and cancellation
-
-Each evaluation or render gets its own budget. A template shares that budget across its placeholders, conditions, functions, and nested loops.
 
 | Limit | Default | What it counts |
 | --- | ---: | --- |
 | `MaxInputLength` | 65,536 | Expression or template source length in UTF-16 code units. |
-| `MaxEvaluationSteps` | 100,000 | Evaluated expression and template nodes, context path segments, and loop iterations, plus work such as aggregate items and characters processed or added by built-ins. |
 | `MaxLoopIterations` | 10,000 | Total iterations across all loops in one render. |
 | `MaxTemplateOutputLength` | 1,048,576 | Rendered UTF-16 code units, including literal text and substitutions. |
 
@@ -344,7 +341,6 @@ using var cancellation = new System.Threading.CancellationTokenSource(System.Tim
 var limited = new ExpressionEvaluator(new EvaluationLimits
 {
     MaxInputLength = 8_192,
-    MaxEvaluationSteps = 20_000,
     MaxLoopIterations = 500,
     MaxTemplateOutputLength = 32_768
 });

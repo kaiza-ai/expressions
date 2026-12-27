@@ -69,18 +69,4 @@ public sealed class ExpressionAccessTests
         Assert.Equal("Notebook 1 125", templates.Evaluate(source, _context, Cancellation));
         Assert.Equal("Notebook 1 125", templates.Evaluate(templates.Parse(source, Cancellation), _context, Cancellation));
     }
-
-    [Fact]
-    public void ChargesForTheReceiverAndEachEvaluatedAccessSegment()
-    {
-        var exact = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 3 });
-        var below = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 2 });
-        const string expression = "(items)[0].name";
-
-        Assert.Equal(Value.From("Notebook"), exact.Evaluate("first(items).name", _context, Cancellation));
-        Assert.Throws<EvaluationLimitExceededException>(() => below.Evaluate("first(items).name", _context, Cancellation));
-        Assert.Throws<EvaluationLimitExceededException>(() => exact.Evaluate(expression, _context, Cancellation));
-        Assert.Equal(Value.From("Notebook"),
-            new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 4 }).Evaluate(expression, _context, Cancellation));
-    }
 }

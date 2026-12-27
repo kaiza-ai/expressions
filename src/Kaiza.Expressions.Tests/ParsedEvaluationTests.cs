@@ -94,9 +94,9 @@ public sealed class ParsedEvaluationTests
     }
 
     [Fact]
-    public void AppliesFreshBudgetsToEachEvaluation()
+    public void AppliesFreshLoopLimitsToEachEvaluation()
     {
-        var limited = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 5, MaxLoopIterations = 1 });
+        var limited = new ExpressionEvaluator(new EvaluationLimits { MaxLoopIterations = 1 });
         var limitedTemplates = new TemplateEngine(limited);
         ParsedExpression expression = limited.ParseExpression("val + 1", Cancellation);
         ParsedTemplate template = limitedTemplates.Parse("{% for item in items %}{{ item }}{% endfor %}", Cancellation);

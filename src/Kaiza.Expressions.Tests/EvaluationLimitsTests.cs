@@ -36,81 +36,16 @@ public sealed class EvaluationLimitsTests
     }
 
     [Fact]
-    public void CountsOnlyEvaluatedExpressionNodes()
+    public void EvaluatesAndRendersBuiltInResultsBeyondTheFormerWorkLimit()
     {
-        var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 3 });
+        var evaluator = new ExpressionEvaluator();
+        var templates = new TemplateEngine(evaluator);
+        var context = new Dictionary<string, Value> { ["text"] = Value.From(new string('a', 100_001)) };
+        var expected = new string('A', 100_001);
+        CancellationToken cancellation = TestContext.Current.CancellationToken;
 
-        Assert.Equal(Value.From(3), evaluator.Evaluate("1 + 2", EmptyContext, TestContext.Current.CancellationToken));
-        Assert.Equal(Value.From(false), evaluator.Evaluate("false && missing", EmptyContext, TestContext.Current.CancellationToken));
-        AssertLimit(() => evaluator.Evaluate("1 + 2 * 3", EmptyContext, TestContext.Current.CancellationToken),
-            nameof(EvaluationLimits.MaxEvaluationSteps), 3);
-    }
-
-    [Fact]
-    public void SharesStepsAcrossAllTemplateExpressionsAndResetsBetweenCalls()
-    {
-        var templates = new TemplateEngine(new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 4 }));
-
-        Assert.Equal("12", templates.Evaluate("{{1}}{{2}}", EmptyContext, TestContext.Current.CancellationToken));
-        AssertLimit(() => templates.Evaluate("{{1}}{{2}}{{3}}", EmptyContext, TestContext.Current.CancellationToken),
-            nameof(EvaluationLimits.MaxEvaluationSteps), 4);
-        Assert.Equal("12", templates.Evaluate("{{1}}{{2}}", EmptyContext, TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
-    public void ChargesCollectionAggregatesForWorkOnContextItems()
-    {
-        var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 4 });
-        var context = new Dictionary<string, Value> { ["items"] = Value.From(new[] { 1, 2, 3 }) };
-
-        AssertLimit(() => evaluator.Evaluate("sum(items)", context, TestContext.Current.CancellationToken), nameof(EvaluationLimits.MaxEvaluationSteps), 4);
-        Assert.Equal(Value.From(3), evaluator.Evaluate("count(items)", context, TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
-    public void ChargesStringReplacementForIntermediateGrowth()
-    {
-        const string expression = "replace('aaa', 'a', 'bb')";
-        var exact = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 13 });
-        var below = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 12 });
-
-        Assert.Equal(Value.From("bbbbbb"), exact.Evaluate(expression, EmptyContext, TestContext.Current.CancellationToken));
-        AssertLimit(() => below.Evaluate(expression, EmptyContext, TestContext.Current.CancellationToken), nameof(EvaluationLimits.MaxEvaluationSteps), 12);
-    }
-
-    [Theory]
-    [InlineData("contains(nested, [1.0, 2])", 7)]
-    [InlineData("keys(record)", 4)]
-    [InlineData("split('a,b', ',')", 10)]
-    [InlineData("join(items, '----')", 16)]
-    [InlineData("startsWith('abcdef', 'abcdef')", 8)]
-    [InlineData("endsWith('abcdef', 'abcdef')", 8)]
-    public void ChargesCollectionAndTextHelpersForScansAndOutput(string expression, int limit)
-    {
-        var context = new Dictionary<string, Value>
-        {
-            ["nested"] = Value.From(new[] { new[] { 1, 2 } }),
-            ["record"] = Value.From(new Dictionary<string, int> { ["a"] = 1, ["b"] = 2, ["c"] = 3 }),
-            ["items"] = Value.From(new[] { "a", "b", "c" })
-        };
-        var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = limit });
-
-        AssertLimit(() => evaluator.Evaluate(expression, context, TestContext.Current.CancellationToken),
-            nameof(EvaluationLimits.MaxEvaluationSteps), limit);
-    }
-
-    [Theory]
-    [InlineData("formatNumber(42, 'D5')", 9)]
-    [InlineData("formatNumber(1.2, 'F999999999')", 100)]
-    [InlineData("42 | formatNumber('X999999999')", 100)]
-    [InlineData("formatNumber(1, format)", 100)]
-    public void BoundsNumericFormattingWorkAndOutput(string expression, int limit)
-    {
-        var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = limit });
-        var context = new Dictionary<string, Value> { ["format"] = Value.From("F999999999\0ignored") };
-
-        AssertLimit(() => evaluator.Evaluate(expression, context, TestContext.Current.CancellationToken),
-            nameof(EvaluationLimits.MaxEvaluationSteps), limit);
+        Assert.Equal(Value.From(expected), evaluator.Evaluate("text | upper", context, cancellation));
+        Assert.Equal(expected, templates.Evaluate("{{ text | upper }}", context, cancellation));
     }
 
     [Fact]
@@ -167,7 +102,6 @@ public sealed class EvaluationLimitsTests
     public void RejectsNegativeLimits()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new ExpressionEvaluator(new EvaluationLimits { MaxInputLength = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = -1 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new ExpressionEvaluator(new EvaluationLimits { MaxLoopIterations = -1 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new ExpressionEvaluator(new EvaluationLimits { MaxTemplateOutputLength = -1 }));
     }

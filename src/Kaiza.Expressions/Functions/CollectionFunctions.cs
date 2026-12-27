@@ -15,12 +15,12 @@ internal static class CollectionFunctions
         };
     }
 
-    internal static Value ArrayContains(ImmutableArray<Value> items, Value search, EvaluationBudget budget)
+    internal static Value ArrayContains(ImmutableArray<Value> items, Value search, CancellationToken cancellationToken)
     {
         foreach (Value item in items)
         {
-            budget.ChargeSteps();
-            if (ValueOperations.AreEqual(item, search, budget))
+            cancellationToken.ThrowIfCancellationRequested();
+            if (ValueOperations.AreEqual(item, search, cancellationToken))
                 return Value.From(true);
         }
 
@@ -33,17 +33,17 @@ internal static class CollectionFunctions
     internal static Value Last(Value input, IReadOnlyList<Value> arguments) =>
         GetEndpoint("last", input, arguments, fromEnd: true);
 
-    internal static Value Sum(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
-        Value.From(GetNumbers("sum", input, arguments, budget).Sum());
+    internal static Value Sum(Value input, IReadOnlyList<Value> arguments, CancellationToken cancellationToken) =>
+        Value.From(GetNumbers("sum", input, arguments, cancellationToken).Sum());
 
-    internal static Value Min(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
-        Value.From(GetNumbers("min", input, arguments, budget).Min());
+    internal static Value Min(Value input, IReadOnlyList<Value> arguments, CancellationToken cancellationToken) =>
+        Value.From(GetNumbers("min", input, arguments, cancellationToken).Min());
 
-    internal static Value Max(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
-        Value.From(GetNumbers("max", input, arguments, budget).Max());
+    internal static Value Max(Value input, IReadOnlyList<Value> arguments, CancellationToken cancellationToken) =>
+        Value.From(GetNumbers("max", input, arguments, cancellationToken).Max());
 
-    internal static Value Average(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
-        Value.From(GetNumbers("average", input, arguments, budget).Average());
+    internal static Value Average(Value input, IReadOnlyList<Value> arguments, CancellationToken cancellationToken) =>
+        Value.From(GetNumbers("average", input, arguments, cancellationToken).Average());
 
     internal static Value Get(Value input, IReadOnlyList<Value> arguments)
     {
@@ -57,16 +57,15 @@ internal static class CollectionFunctions
         return Value.From(properties.ContainsKey(key));
     }
 
-    internal static Value Keys(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
+    internal static Value Keys(Value input, IReadOnlyList<Value> arguments, CancellationToken cancellationToken)
     {
         FunctionArguments.RequireCount("keys", arguments, 0);
         var obj = FunctionArguments.Require<Value.ObjectValue>("keys", input, "an object");
-        budget.ChargeSteps(obj.Data.Count);
 
         var keys = ImmutableArray.CreateBuilder<Value>(obj.Data.Count);
         foreach (string key in obj.Data.Keys)
         {
-            budget.CancellationToken.ThrowIfCancellationRequested();
+            cancellationToken.ThrowIfCancellationRequested();
             keys.Add(Value.From(key));
         }
 
@@ -82,11 +81,11 @@ internal static class CollectionFunctions
     }
 
     private static IEnumerable<decimal> GetNumbers(string name, Value input, IReadOnlyList<Value> arguments,
-        EvaluationBudget budget)
+        CancellationToken cancellationToken)
     {
         foreach (Value item in RequireArray(name, input, arguments))
         {
-            budget.ChargeSteps();
+            cancellationToken.ThrowIfCancellationRequested();
             yield return ValueOperations.RequireNumber(item);
         }
     }

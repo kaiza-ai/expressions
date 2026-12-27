@@ -4,17 +4,15 @@ namespace Kaiza.Expressions.Functions;
 
 internal static class DurationFunctions
 {
-    internal static Value ParseDuration(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
+    internal static Value ParseDuration(Value input, IReadOnlyList<Value> arguments)
     {
         FunctionArguments.RequireCount("parseDuration", arguments, 0);
         string text = FunctionArguments.RequireText("parseDuration", input);
-        return Value.From(ParseDurationText("parseDuration", text, budget));
+        return Value.From(ParseDurationText("parseDuration", text));
     }
 
-    internal static TimeSpan ParseDurationText(string name, string text, EvaluationBudget budget)
+    internal static TimeSpan ParseDurationText(string name, string text)
     {
-        budget.ChargeSteps(text.Length);
-
         if (!TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out TimeSpan duration))
             throw new FormatException($"{name} requires a valid .NET time interval within the supported range.");
 

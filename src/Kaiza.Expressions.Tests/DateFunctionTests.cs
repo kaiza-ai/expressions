@@ -126,17 +126,4 @@ public sealed class DateFunctionTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => _evaluator.Evaluate(expression, _context, TestContext.Current.CancellationToken));
     }
-
-    [Fact]
-    public void ChargesForParsingDurationText()
-    {
-        CancellationToken cancellation = TestContext.Current.CancellationToken;
-        var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = 7 });
-
-        Assert.Equal(_evaluator.Evaluate("offsetTimestamp + duration", _context, cancellation),
-            evaluator.Evaluate("addDuration(offsetTimestamp, duration)", _context, cancellation));
-        var error = Assert.Throws<EvaluationLimitExceededException>(
-            () => evaluator.Evaluate("addDuration(offsetTimestamp, '01:30')", _context, cancellation));
-        Assert.Equal(nameof(EvaluationLimits.MaxEvaluationSteps), error.LimitName);
-    }
 }

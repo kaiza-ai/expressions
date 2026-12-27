@@ -33,9 +33,9 @@ namespace Kaiza.Expressions;
 /// </remarks>
 public sealed class ExpressionEvaluator
 {
-    internal delegate Value BudgetedFunction(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget);
+    internal delegate Value CancellableFunction(Value input, IReadOnlyList<Value> arguments, CancellationToken cancellationToken);
 
-    private readonly ConcurrentDictionary<string, BudgetedFunction> _functions =
+    private readonly ConcurrentDictionary<string, CancellableFunction> _functions =
         new(StringComparer.Ordinal);
     private readonly EvaluationLimits _limits;
 
@@ -49,7 +49,6 @@ public sealed class ExpressionEvaluator
     {
         ArgumentNullException.ThrowIfNull(limits);
         ArgumentOutOfRangeException.ThrowIfNegative(limits.MaxInputLength, nameof(limits.MaxInputLength));
-        ArgumentOutOfRangeException.ThrowIfNegative(limits.MaxEvaluationSteps, nameof(limits.MaxEvaluationSteps));
         ArgumentOutOfRangeException.ThrowIfNegative(limits.MaxLoopIterations, nameof(limits.MaxLoopIterations));
         ArgumentOutOfRangeException.ThrowIfNegative(limits.MaxTemplateOutputLength, nameof(limits.MaxTemplateOutputLength));
         _limits = limits;
@@ -67,10 +66,10 @@ public sealed class ExpressionEvaluator
     public void RegisterFunction(string name, ExpressionFunction function)
     {
         ArgumentNullException.ThrowIfNull(function);
-        RegisterBudgetedFunction(name, (input, arguments, _) => function(input, arguments));
+        RegisterCancellableFunction(name, (input, arguments, _) => function(input, arguments));
     }
 
-    internal void RegisterBudgetedFunction(string name, BudgetedFunction function)
+    internal void RegisterCancellableFunction(string name, CancellableFunction function)
     {
         ArgumentNullException.ThrowIfNull(name);
 
@@ -87,7 +86,7 @@ public sealed class ExpressionEvaluator
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(expression);
-        return SourceValidation.Validate(expression, MaxInputLength, cancellationToken);
+        return SourceValidation.Validate(expression, _limits.MaxInputLength, cancellationToken);
     }
 
     /// <summary>Parses expression syntax for repeated evaluation without resolving names or invoking functions.</summary>
@@ -96,7 +95,7 @@ public sealed class ExpressionEvaluator
     {
         ArgumentNullException.ThrowIfNull(expression);
 
-        CreateBudget(expression.Length, cancellationToken);
+        CheckInputLength(expression.Length, cancellationToken);
         ExpressionNode root = ParseExpressionSyntax(expression, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return new ParsedExpression(root, expression.Length);
@@ -117,8 +116,8 @@ public sealed class ExpressionEvaluator
         ArgumentNullException.ThrowIfNull(expression);
         ArgumentNullException.ThrowIfNull(context);
 
-        EvaluationBudget budget = CreateBudget(expression.SourceLength, cancellationToken);
-        return EvaluateExpressionRoot(expression.Root, context, budget);
+        CheckInputLength(expression.SourceLength, cancellationToken);
+        return EvaluateExpressionRoot(expression.Root, context, cancellationToken);
     }
 
     /// <summary>
@@ -167,8 +166,8 @@ public sealed class ExpressionEvaluator
         ArgumentNullException.ThrowIfNull(expression);
         ArgumentNullException.ThrowIfNull(context);
 
-        EvaluationBudget budget = CreateBudget(expression.Length, cancellationToken);
-        return EvaluateExpressionRoot(ParseExpressionSyntax(expression, cancellationToken), context, budget);
+        CheckInputLength(expression.Length, cancellationToken);
+        return EvaluateExpressionRoot(ParseExpressionSyntax(expression, cancellationToken), context, cancellationToken);
     }
 
     private static ExpressionNode ParseExpressionSyntax(string expression, CancellationToken cancellationToken)
@@ -184,20 +183,20 @@ public sealed class ExpressionEvaluator
     }
 
     private Value EvaluateExpressionRoot(ExpressionNode root, IReadOnlyContext context,
-        EvaluationBudget budget)
+        CancellationToken cancellationToken)
     {
-        Value result = EvaluateNode(root, context, budget);
-        budget.CancellationToken.ThrowIfCancellationRequested();
+        Value result = EvaluateNode(root, context, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         return result;
     }
 
-    internal int MaxInputLength => _limits.MaxInputLength;
+    internal EvaluationLimits Limits => _limits;
 
-    internal EvaluationBudget CreateBudget(int sourceLength, CancellationToken cancellationToken)
+    internal void CheckInputLength(int sourceLength, CancellationToken cancellationToken)
     {
-        var budget = new EvaluationBudget(_limits, cancellationToken);
-        budget.CheckInput(sourceLength);
-        return budget;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (sourceLength > _limits.MaxInputLength)
+            throw new EvaluationLimitExceededException(nameof(EvaluationLimits.MaxInputLength), _limits.MaxInputLength);
     }
 
     internal static ExpressionNode ParseSyntax(string expression, CancellationToken cancellationToken) =>
@@ -208,58 +207,53 @@ public sealed class ExpressionEvaluator
             ? Value.RequireValue(value)
             : throw new KeyNotFoundException($"Unknown variable '{name}'.");
 
-    internal Value EvaluateNode(ExpressionNode node, IReadOnlyContext context, EvaluationBudget budget)
+    internal Value EvaluateNode(ExpressionNode node, IReadOnlyContext context, CancellationToken cancellationToken)
     {
-        // An access path charges for its receiver and each evaluated segment.
-        if (node is not AccessPathNode)
-            budget.ChargeSteps();
+        cancellationToken.ThrowIfCancellationRequested();
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw new InvalidOperationException("The expression is too deeply nested to evaluate.");
 
         return node switch
         {
             LiteralNode literal => literal.Value,
-            ArrayLiteralNode array => EvaluateArrayLiteral(array, context, budget),
-            ObjectLiteralNode obj => EvaluateObjectLiteral(obj, context, budget),
+            ArrayLiteralNode array => EvaluateArrayLiteral(array, context, cancellationToken),
+            ObjectLiteralNode obj => EvaluateObjectLiteral(obj, context, cancellationToken),
             VariableNode variable => GetVariable(variable.Name, context),
-            AccessPathNode path => EvaluateAccessPath(path, context, budget),
-            UnaryNode unary => ValueOperations.Unary(unary.Operator, EvaluateNode(unary.Operand, context, budget)),
-            BinaryNode binary => EvaluateBinary(binary, context, budget),
-            FunctionCallNode call => EvaluateFunctionCall(call, context, budget),
+            AccessPathNode path => EvaluateAccessPath(path, context, cancellationToken),
+            UnaryNode unary => ValueOperations.Unary(unary.Operator, EvaluateNode(unary.Operand, context, cancellationToken)),
+            BinaryNode binary => EvaluateBinary(binary, context, cancellationToken),
+            FunctionCallNode call => EvaluateFunctionCall(call, context, cancellationToken),
             _ => throw new InvalidOperationException("Unknown expression node.")
         };
     }
 
-    private Value EvaluateArrayLiteral(ArrayLiteralNode array, IReadOnlyContext context, EvaluationBudget budget)
+    private Value EvaluateArrayLiteral(ArrayLiteralNode array, IReadOnlyContext context, CancellationToken cancellationToken)
     {
         var values = ImmutableArray.CreateBuilder<Value>(array.Elements.Count);
         foreach (ExpressionNode element in array.Elements)
-            values.Add(EvaluateNode(element, context, budget));
+            values.Add(EvaluateNode(element, context, cancellationToken));
 
         return new Value.ArrayValue(values.MoveToImmutable());
     }
 
-    private Value EvaluateObjectLiteral(ObjectLiteralNode obj, IReadOnlyContext context, EvaluationBudget budget) =>
+    private Value EvaluateObjectLiteral(ObjectLiteralNode obj, IReadOnlyContext context, CancellationToken cancellationToken) =>
         Value.Object(obj.Properties.Select(property =>
-        {
-            budget.ChargeSteps(property.Name.Length);
-            return KeyValuePair.Create(property.Name, EvaluateNode(property.Value, context, budget));
-        }));
+            KeyValuePair.Create(property.Name, EvaluateNode(property.Value, context, cancellationToken))));
 
-    private Value EvaluateAccessPath(AccessPathNode path, IReadOnlyContext context, EvaluationBudget budget)
+    private Value EvaluateAccessPath(AccessPathNode path, IReadOnlyContext context, CancellationToken cancellationToken)
     {
-        Value value = EvaluateNode(path.Receiver, context, budget);
+        Value value = EvaluateNode(path.Receiver, context, cancellationToken);
 
         foreach (AccessSegment access in path.Segments)
         {
-            budget.ChargeSteps();
+            cancellationToken.ThrowIfCancellationRequested();
             if (value.Kind == ValueKind.Null && access is MemberAccess { NullSafe: true })
                 return Value.Null;
 
             value = access switch
             {
                 MemberAccess member => ValueOperations.GetMember(value, member.Name),
-                IndexAccess index => ValueOperations.GetItem(value, EvaluateNode(index.Index, context, budget)),
+                IndexAccess index => ValueOperations.GetItem(value, EvaluateNode(index.Index, context, cancellationToken)),
                 _ => throw new InvalidOperationException("Unknown path access.")
             };
         }
@@ -267,33 +261,33 @@ public sealed class ExpressionEvaluator
         return value;
     }
 
-    private Value EvaluateFunctionCall(FunctionCallNode call, IReadOnlyContext context, EvaluationBudget budget)
+    private Value EvaluateFunctionCall(FunctionCallNode call, IReadOnlyContext context, CancellationToken cancellationToken)
     {
         if (!_functions.TryGetValue(call.Name, out var function))
             throw new KeyNotFoundException($"Unknown function '{call.Name}'.");
 
-        Value input = EvaluateNode(call.Arguments[0], context, budget);
+        Value input = EvaluateNode(call.Arguments[0], context, cancellationToken);
         Value[] arguments = call.Arguments.Count == 1 ? Array.Empty<Value>() : new Value[call.Arguments.Count - 1];
         for (int index = 0; index < arguments.Length; index++)
-            arguments[index] = EvaluateNode(call.Arguments[index + 1], context, budget);
+            arguments[index] = EvaluateNode(call.Arguments[index + 1], context, cancellationToken);
 
-        budget.CancellationToken.ThrowIfCancellationRequested();
-        Value result = function(input, arguments, budget);
-        budget.CancellationToken.ThrowIfCancellationRequested();
+        cancellationToken.ThrowIfCancellationRequested();
+        Value result = function(input, arguments, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         return result ?? throw new InvalidOperationException($"Function '{call.Name}' returned a CLR null. Return Value.Null instead.");
     }
 
-    private Value EvaluateBinary(BinaryNode binary, IReadOnlyContext context, EvaluationBudget budget)
+    private Value EvaluateBinary(BinaryNode binary, IReadOnlyContext context, CancellationToken cancellationToken)
     {
-        Value left = EvaluateNode(binary.Left, context, budget);
+        Value left = EvaluateNode(binary.Left, context, cancellationToken);
         return binary.Operator switch
         {
-            TokenKind.Coalesce => left.Kind == ValueKind.Null ? EvaluateNode(binary.Right, context, budget) : left,
+            TokenKind.Coalesce => left.Kind == ValueKind.Null ? EvaluateNode(binary.Right, context, cancellationToken) : left,
             TokenKind.And => Value.From(ValueOperations.RequireBoolean(left) &&
-                ValueOperations.RequireBoolean(EvaluateNode(binary.Right, context, budget))),
+                ValueOperations.RequireBoolean(EvaluateNode(binary.Right, context, cancellationToken))),
             TokenKind.Or => Value.From(ValueOperations.RequireBoolean(left) ||
-                ValueOperations.RequireBoolean(EvaluateNode(binary.Right, context, budget))),
-            _ => ValueOperations.Binary(binary.Operator, left, EvaluateNode(binary.Right, context, budget), budget)
+                ValueOperations.RequireBoolean(EvaluateNode(binary.Right, context, cancellationToken))),
+            _ => ValueOperations.Binary(binary.Operator, left, EvaluateNode(binary.Right, context, cancellationToken), cancellationToken)
         };
     }
 }

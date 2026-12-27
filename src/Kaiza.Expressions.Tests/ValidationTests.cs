@@ -125,7 +125,7 @@ public sealed class ValidationTests
     [Fact]
     public void ReturnsADiagnosticForExceedingTheInputLimit()
     {
-        var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxInputLength = 3, MaxEvaluationSteps = 0 });
+        var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxInputLength = 3 });
         var templates = new TemplateEngine(evaluator);
 
         Assert.Empty(evaluator.ValidateExpression("123", TestCancellation));
