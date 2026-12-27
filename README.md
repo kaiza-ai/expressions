@@ -106,7 +106,7 @@ Use `@'yyyy-MM-dd'` for a date literal at midnight UTC. Timestamps use `T` betwe
 | --- | --- |
 | `@'2026-01-01'` | `2026-01-01T00:00:00+00:00` |
 | `@'2026-01-01T09:30Z' == @'2026-01-01T15:00:00+05:30'` | `true` |
-| `@'2026-01-01T09:30:00+05:30' \| addDuration('01:30')` | `2026-01-01T11:00:00+05:30` |
+| `@'2026-01-01T09:30:00+05:30' \| addDuration(#'01:30')` | `2026-01-01T11:00:00+05:30` |
 
 In a template, `{{ @'2026-01-01' | formatDate('yyyy-MM-dd') }}` renders as `2026-01-01`.
 
@@ -184,14 +184,14 @@ The same function works in templates, for example `{{ order.total \| formatNumbe
 
 ### Adding to dates
 
-`addDuration(date, duration)` takes a DateTime and either a Duration value or duration text in the same invariant format as `parseDuration`. It returns a DateTime at the original offset and accepts negative and fractional durations. Invalid or out-of-range duration text raises `FormatException`. `addDays(date, days)` is a shortcut for signed whole-day counts.
+`addDuration(date, duration)` takes a DateTime and a Duration and returns a DateTime at the original offset. Use a duration literal such as `#'01:30'` for a fixed value or `parseDuration(text)` for text supplied at runtime. It accepts negative and fractional durations. `addDays(date, days)` is a shortcut for signed whole-day counts.
 
 With `start` set to `2025-01-01T23:30:00+05:30`:
 
 | Expression | Result |
 | --- | --- |
-| `addDuration(start, '01:30')` | `2025-01-02T01:00:00+05:30` |
-| `start \| addDuration('-00:15')` | `2025-01-01T23:15:00+05:30` |
+| `addDuration(start, #'01:30')` | `2025-01-02T01:00:00+05:30` |
+| `start \| addDuration(#'-00:15')` | `2025-01-01T23:15:00+05:30` |
 | `start \| addDays(1)` | `2025-01-02T23:30:00+05:30` |
 
 ### Parsing and converting durations

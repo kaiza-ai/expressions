@@ -48,12 +48,7 @@ internal static class DateFunctions
     {
         FunctionArguments.RequireCount("addDuration", arguments, 1);
         DateTimeOffset date = FunctionArguments.Require<Value.DateTimeValue>("addDuration", input, "a date").Data;
-        TimeSpan duration = arguments[0] switch
-        {
-            Value.DurationValue value => value.Data,
-            Value.StringValue text => DurationFunctions.ParseDurationText("addDuration", text.Data),
-            Value value => throw new InvalidOperationException($"addDuration requires a duration or string, got {value.Kind}.")
-        };
+        TimeSpan duration = FunctionArguments.Require<Value.DurationValue>("addDuration", arguments[0], "a duration").Data;
         return Value.From(date + duration);
     }
 

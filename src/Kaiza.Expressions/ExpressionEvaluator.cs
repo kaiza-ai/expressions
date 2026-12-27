@@ -19,7 +19,7 @@ namespace Kaiza.Expressions;
 /// Parsing and formatting use invariant culture. <c>parseDate</c> returns a <see cref="Value.DateTimeValue"/>,
 /// accepts an optional exact format, and assumes UTC when the text has no offset.
 /// <c>addDays</c> accepts signed whole days and preserves the input offset.
-/// <c>addDuration</c> adds a Duration value or invariant duration text to a date and preserves the input offset.
+/// <c>addDuration</c> adds a Duration value to a date and preserves the input offset.
 /// <c>parseDuration</c> parses invariant .NET time interval text into a <see cref="Value.DurationValue"/>.
 /// <c>totalDays</c>, <c>totalHours</c>, <c>totalMinutes</c>, and <c>totalSeconds</c> convert a duration to decimal units.
 /// <c>count</c> accepts arrays and objects. <c>first</c> and <c>last</c> accept arrays.

@@ -8,15 +8,10 @@ internal static class DurationFunctions
     {
         FunctionArguments.RequireCount("parseDuration", arguments, 0);
         string text = FunctionArguments.RequireText("parseDuration", input);
-        return Value.From(ParseDurationText("parseDuration", text));
-    }
-
-    internal static TimeSpan ParseDurationText(string name, string text)
-    {
         if (!TryParseDurationText(text, out TimeSpan duration))
-            throw new FormatException($"{name} requires a valid .NET time interval within the supported range.");
+            throw new FormatException("parseDuration requires a valid .NET time interval within the supported range.");
 
-        return duration;
+        return Value.From(duration);
     }
 
     internal static bool TryParseDurationText(string text, out TimeSpan duration) =>

@@ -39,7 +39,7 @@ public sealed class DateLiteralTests
     {
         var templates = new TemplateEngine(_evaluator);
         const string template = "{% if @'2024-02-29' < @'2024-03-01' %}" +
-            "{{ @'2024-02-29T23:30:00+05:30' | addDuration('01:30') | formatDate('yyyy-MM-dd HH:mm zzz') }}{% endif %}";
+            "{{ @'2024-02-29T23:30:00+05:30' | addDuration(#'01:30') | formatDate('yyyy-MM-dd HH:mm zzz') }}{% endif %}";
 
         Assert.Empty(templates.Validate(template, Cancellation));
         Assert.Equal("2024-03-01 01:00 +05:30", templates.Evaluate(template, Context, Cancellation));
