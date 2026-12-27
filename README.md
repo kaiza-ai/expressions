@@ -76,6 +76,7 @@ Value restored = JsonSerializer.Deserialize<Value>(json, options)!;
 | Direct function calls | `len(substr('abcdef', 1, 5))` |
 | Function pipelines | `'abcdef' \| substr(1, 5) \| len` |
 | Array literals and aggregates | `sum([1, 2, 3])` or `[1, 2, 3] \| average` |
+| Object literals | `{customer: name, "queue number": val + 1}` |
 
 - Whole-number literals use Integer within the signed 64-bit range. Literals with a decimal point or a larger magnitude use Decimal within its range.
 - Integer addition, subtraction, multiplication, and negation use checked `long` arithmetic. Mixed arithmetic promotes to `decimal`, and division always returns Decimal. Arithmetic uses .NET decimal precision and rounding, including for non-terminating quotients. Overflow raises `OverflowException`. Division by zero raises `DivideByZeroException`.
@@ -83,11 +84,18 @@ Value restored = JsonSerializer.Deserialize<Value>(json, options)!;
 - Boolean operators require Boolean operands. `&&` and `||` short-circuit. Member and index access bind before unary operators, unary operators before pipes, pipes before binary arithmetic, and comparisons before `&&` and `||`. Use parentheses to group an expression.
 - Literals include `true`, `false`, `null`, and single- or double-quoted strings. Strings support backslash escapes for quotes, backslashes, newline, carriage return, and tab.
 - Array literals can contain expressions and other arrays. `[]` creates an empty array.
+- Object literals use comma-separated `key: expression` pairs in braces. `{}` creates an empty object. Keys can be bare names or quoted strings. Values can be any expression, including nested arrays and objects. Duplicate keys and trailing commas are syntax errors.
 - Object keys are case-sensitive. Missing variables and properties raise `KeyNotFoundException`. Array indexes must be whole numbers. Negative or out-of-bounds indexes raise `ArgumentOutOfRangeException`, and other invalid index types raise `InvalidOperationException`.
 - Dictionary brackets accept string keys, including keys with spaces, hyphens, or dots. A present key can return `null`. A missing key raises `KeyNotFoundException`.
 - Access can follow a literal, a function call, or a parenthesized expression, as in `[1, 2][0]`, `first(order.items)['name']`, and `(order.items | first).price`. Group a pipeline in parentheses to access its result. The same syntax works in templates, for example `{{ first(order.items).name }}`.
 - `?.` returns `null` and skips the rest of the access chain when its receiver is `null`. Use it at each hop that may have a null receiver, as in `order?.customer?.name`. Parentheses end a chain, so `(order?.customer)?.name` starts a new null-safe access. A missing member on a non-null receiver still raises `KeyNotFoundException`.
 - `??` evaluates the right operand only when the left operand is `null`. Values such as `false`, `0`, and `''` are kept. `??` binds after the other binary operators and pipes, and chains from right to left.
+
+### Constructing objects
+
+With the quick-start context, `{customer: name, "queue number": val + 1, flags: [true, null]}` returns an Object with customer `'Sam'`, queue number `5`, and the two flags. You can access properties on the result directly, as in `{ticket: {id: val + 1}}.ticket.id`, which returns `5`.
+
+Property values are evaluated in source order. The resulting object has case-sensitive keys, and its property order is unspecified. For example, the template `{{ {customer: name} }}` renders as `{"customer":"Sam"}`.
 
 ### Dates and durations
 

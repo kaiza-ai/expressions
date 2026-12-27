@@ -268,6 +268,7 @@ internal static class TemplateParser
     private static int FindTagEnd(string template, int start, char closingPrefix, CancellationToken cancellationToken)
     {
         char quote = '\0';
+        int objectDepth = 0;
         for (int index = start; index < template.Length - 1; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -282,6 +283,14 @@ internal static class TemplateParser
             else if (closingPrefix != '#' && character is ('\'' or '"'))
             {
                 quote = character;
+            }
+            else if (closingPrefix == '}' && character == '{')
+            {
+                objectDepth++;
+            }
+            else if (closingPrefix == '}' && character == '}' && objectDepth > 0)
+            {
+                objectDepth--;
             }
             else if (character == closingPrefix && template[index + 1] == '}')
             {

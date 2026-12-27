@@ -6,6 +6,10 @@ internal sealed record LiteralNode(Value Value) : ExpressionNode;
 
 internal sealed record ArrayLiteralNode(IReadOnlyList<ExpressionNode> Elements) : ExpressionNode;
 
+internal sealed record ObjectLiteralNode(IReadOnlyList<ObjectProperty> Properties) : ExpressionNode;
+
+internal sealed record ObjectProperty(string Name, ExpressionNode Value);
+
 internal sealed record VariableNode(string Name) : ExpressionNode;
 
 internal sealed record AccessPathNode(ExpressionNode Receiver, IReadOnlyList<AccessSegment> Segments) : ExpressionNode;
@@ -39,6 +43,9 @@ internal enum TokenKind
     CloseParenthesis,
     OpenBracket,
     CloseBracket,
+    OpenBrace,
+    CloseBrace,
+    Colon,
     Comma,
     Dot,
     NullSafeDot,

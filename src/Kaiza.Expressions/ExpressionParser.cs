@@ -82,6 +82,50 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
         return new ArrayLiteralNode(elements);
     }
 
+    private ObjectLiteralNode ParseObjectLiteral()
+    {
+        Advance();
+        if (_current.Kind == TokenKind.CloseBrace)
+        {
+            Advance();
+            return new ObjectLiteralNode([]);
+        }
+
+        var properties = new List<ObjectProperty>();
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        while (true)
+        {
+            Token key = _current;
+            string name = key.Kind switch
+            {
+                TokenKind.String => key.StringValue!,
+                TokenKind.Identifier or TokenKind.True or TokenKind.False or TokenKind.Null =>
+                    source.Substring(key.Position, key.Length),
+                _ => throw Expected("an object key")
+            };
+
+            if (!keys.Add(name))
+                throw new SourceSyntaxException($"Duplicate object key '{name}'", key.Position, key.Length);
+
+            Advance();
+            if (_current.Kind != TokenKind.Colon)
+                throw Expected("':'");
+
+            Advance();
+            properties.Add(new ObjectProperty(name, ParseExpression()));
+
+            if (_current.Kind == TokenKind.CloseBrace)
+            {
+                Advance();
+                return new ObjectLiteralNode(properties);
+            }
+            if (_current.Kind != TokenKind.Comma)
+                throw Expected("',' or '}'");
+
+            Advance();
+        }
+    }
+
     private void ParseExpressionList(List<ExpressionNode> expressions, TokenKind closingToken, string expected)
     {
         if (_current.Kind == closingToken)
@@ -126,6 +170,8 @@ internal sealed class ExpressionParser(string source, CancellationToken cancella
                 return expression;
             case TokenKind.OpenBracket:
                 return ParseArrayLiteral();
+            case TokenKind.OpenBrace:
+                return ParseObjectLiteral();
             case TokenKind.Number:
                 var digits = source.AsSpan(token.Position, token.Length);
                 if (long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out long integer))

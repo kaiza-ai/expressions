@@ -130,6 +130,7 @@ public sealed class ExpressionEvaluator
     /// String literals are enclosed in single or double quotes and support backslash escapes
     /// for quotes, backslash, newline, carriage return, and tab.
     /// Array literals contain comma-separated expressions in brackets. <c>[]</c> is an empty array.
+    /// Object literals contain comma-separated key and expression pairs in braces. <c>{}</c> is an empty object.
     /// Dot notation follows object properties from an expression result.
     /// Null-safe member access (<c>?.</c>) returns null for the rest of a path if its receiver is null.
     /// Null coalescing (<c>??</c>) evaluates its right operand only when the left operand is null.
@@ -218,6 +219,7 @@ public sealed class ExpressionEvaluator
         {
             LiteralNode literal => literal.Value,
             ArrayLiteralNode array => EvaluateArrayLiteral(array, context, budget),
+            ObjectLiteralNode obj => EvaluateObjectLiteral(obj, context, budget),
             VariableNode variable => GetVariable(variable.Name, context),
             AccessPathNode path => EvaluateAccessPath(path, context, budget),
             UnaryNode unary => ValueOperations.Unary(unary.Operator, EvaluateNode(unary.Operand, context, budget)),
@@ -235,6 +237,13 @@ public sealed class ExpressionEvaluator
 
         return new Value.ArrayValue(values.MoveToImmutable());
     }
+
+    private Value EvaluateObjectLiteral(ObjectLiteralNode obj, IReadOnlyContext context, EvaluationBudget budget) =>
+        Value.Object(obj.Properties.Select(property =>
+        {
+            budget.ChargeSteps(property.Name.Length);
+            return KeyValuePair.Create(property.Name, EvaluateNode(property.Value, context, budget));
+        }));
 
     private Value EvaluateAccessPath(AccessPathNode path, IReadOnlyContext context, EvaluationBudget budget)
     {
