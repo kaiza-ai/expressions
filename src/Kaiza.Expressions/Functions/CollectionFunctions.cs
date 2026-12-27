@@ -4,50 +4,73 @@ namespace Kaiza.Expressions.Functions;
 
 internal static class CollectionFunctions
 {
-    internal static void Register(ExpressionEvaluator evaluator)
+    internal static Value Count(Value input, IReadOnlyList<Value> arguments)
     {
-        evaluator.RegisterFunction("count", Count);
-        evaluator.RegisterFunction("first", First);
-        evaluator.RegisterFunction("last", Last);
-        evaluator.RegisterBudgetedFunction("sum", Sum);
-        evaluator.RegisterBudgetedFunction("min", Min);
-        evaluator.RegisterBudgetedFunction("max", Max);
-        evaluator.RegisterBudgetedFunction("average", Average);
-        evaluator.RegisterFunction("get", Get);
-        evaluator.RegisterFunction("hasKey", HasKey);
+        FunctionArguments.RequireCount("count", arguments, 0);
+        return input switch
+        {
+            Value.ArrayValue array => Value.From(array.Data.Length),
+            Value.ObjectValue obj => Value.From(obj.Data.Count),
+            _ => throw new InvalidOperationException($"count requires an array or object, got {input.Kind}.")
+        };
     }
 
-    private static Value Count(Value input, IReadOnlyList<Value> arguments) =>
-        Value.From(RequireArray("count", input, arguments).Length);
+    internal static Value ArrayContains(ImmutableArray<Value> items, Value search, EvaluationBudget budget)
+    {
+        foreach (Value item in items)
+        {
+            budget.ChargeSteps();
+            if (ValueOperations.AreEqual(item, search, budget))
+                return Value.From(true);
+        }
 
-    private static Value First(Value input, IReadOnlyList<Value> arguments) =>
+        return Value.From(false);
+    }
+
+    internal static Value First(Value input, IReadOnlyList<Value> arguments) =>
         GetEndpoint("first", input, arguments, fromEnd: false);
 
-    private static Value Last(Value input, IReadOnlyList<Value> arguments) =>
+    internal static Value Last(Value input, IReadOnlyList<Value> arguments) =>
         GetEndpoint("last", input, arguments, fromEnd: true);
 
-    private static Value Sum(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
+    internal static Value Sum(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
         Value.From(GetNumbers("sum", input, arguments, budget).Sum());
 
-    private static Value Min(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
+    internal static Value Min(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
         Value.From(GetNumbers("min", input, arguments, budget).Min());
 
-    private static Value Max(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
+    internal static Value Max(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
         Value.From(GetNumbers("max", input, arguments, budget).Max());
 
-    private static Value Average(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
+    internal static Value Average(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget) =>
         Value.From(GetNumbers("average", input, arguments, budget).Average());
 
-    private static Value Get(Value input, IReadOnlyList<Value> arguments)
+    internal static Value Get(Value input, IReadOnlyList<Value> arguments)
     {
         var (properties, key) = RequireObjectLookup("get", input, arguments);
         return properties.TryGetValue(key, out Value? value) ? value : Value.Null;
     }
 
-    private static Value HasKey(Value input, IReadOnlyList<Value> arguments)
+    internal static Value HasKey(Value input, IReadOnlyList<Value> arguments)
     {
         var (properties, key) = RequireObjectLookup("hasKey", input, arguments);
         return Value.From(properties.ContainsKey(key));
+    }
+
+    internal static Value Keys(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
+    {
+        FunctionArguments.RequireCount("keys", arguments, 0);
+        var obj = FunctionArguments.Require<Value.ObjectValue>("keys", input, "an object");
+        budget.ChargeSteps(obj.Data.Count);
+
+        var keys = ImmutableArray.CreateBuilder<Value>(obj.Data.Count);
+        foreach (string key in obj.Data.Keys)
+        {
+            budget.CancellationToken.ThrowIfCancellationRequested();
+            keys.Add(Value.From(key));
+        }
+
+        return new Value.ArrayValue(keys.MoveToImmutable());
     }
 
     private static (ImmutableDictionary<string, Value> Properties, string Key) RequireObjectLookup(

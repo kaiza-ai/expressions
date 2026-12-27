@@ -4,14 +4,7 @@ namespace Kaiza.Expressions.Functions;
 
 internal static class ConversionFunctions
 {
-    internal static void Register(ExpressionEvaluator evaluator)
-    {
-        evaluator.RegisterBudgetedFunction("toNumber", ToNumber);
-        evaluator.RegisterBudgetedFunction("toString", ToText);
-        evaluator.RegisterBudgetedFunction("toBoolean", ToBoolean);
-    }
-
-    private static Value ToNumber(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
+    internal static Value ToNumber(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
     {
         FunctionArguments.RequireCount("toNumber", arguments, 0);
         if (input is Value.StringValue text)
@@ -28,13 +21,13 @@ internal static class ConversionFunctions
         throw new InvalidOperationException("toNumber requires a number, Boolean, or numeric string.");
     }
 
-    private static Value ToText(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
+    internal static Value ToText(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
     {
         FunctionArguments.RequireCount("toString", arguments, 0);
         return Value.From(ValueText.Format(input, budget));
     }
 
-    private static Value ToBoolean(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
+    internal static Value ToBoolean(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
     {
         FunctionArguments.RequireCount("toBoolean", arguments, 0);
         if (input is Value.BooleanValue)

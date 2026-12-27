@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
-using Kaiza.Expressions.Functions;
+using BuiltInFunctions = Kaiza.Expressions.Functions.Functions;
 
 namespace Kaiza.Expressions;
 
@@ -10,14 +10,16 @@ namespace Kaiza.Expressions;
 /// Built-in pipe functions are <c>len</c> for string length and <c>substr(start, length)</c>
 /// for a substring. Both use UTF-16 code units. The substring start is zero-based.
 /// <c>trim</c> removes surrounding whitespace. <c>upper</c> and <c>lower</c> use invariant casing.
-/// <c>replace(old, new)</c> and <c>contains(value)</c> use case-sensitive ordinal matching.
+/// String matching in <c>replace</c>, <c>contains</c>, <c>split</c>, <c>startsWith</c>, and
+/// <c>endsWith</c> is case-sensitive and ordinal. <c>join(separator)</c> joins an array of strings.
 /// Numeric pipes include <c>abs</c>, <c>floor</c>, <c>ceil</c>, and <c>round</c>.
 /// <c>round</c> accepts 0 through 28 decimal places, defaults to zero places, and rounds midpoints to even.
 /// Date pipes include <c>parseDate</c>, <c>formatDate(format)</c>, and <c>addDays(days)</c>.
 /// Parsing and formatting use invariant culture. <c>parseDate</c> returns a <see cref="Value.DateTimeValue"/>,
 /// accepts an optional exact format, and assumes UTC when the text has no offset.
 /// <c>addDays</c> accepts signed whole days and preserves the input offset.
-/// <c>count</c>, <c>first</c>, and <c>last</c> accept arrays.
+/// <c>count</c> accepts arrays and objects. <c>first</c> and <c>last</c> accept arrays.
+/// Array <c>contains(value)</c> uses expression equality. <c>keys</c> returns an object's keys in unspecified order.
 /// <c>count</c> returns zero for an empty collection. <c>first</c> and <c>last</c> require at least one item.
 /// <c>sum</c>, <c>min</c>, <c>max</c>, and <c>average</c> aggregate numeric arrays as decimals.
 /// <c>sum</c> returns zero for an empty collection. <c>min</c>, <c>max</c>, and <c>average</c> require at least one item.
@@ -48,11 +50,7 @@ public sealed class ExpressionEvaluator
         ArgumentOutOfRangeException.ThrowIfNegative(limits.MaxTemplateOutputLength, nameof(limits.MaxTemplateOutputLength));
         _limits = limits;
 
-        StringFunctions.Register(this);
-        MathFunctions.Register(this);
-        DateFunctions.Register(this);
-        CollectionFunctions.Register(this);
-        ConversionFunctions.Register(this);
+        BuiltInFunctions.Register(this);
     }
 
     /// <summary>Registers a function on this evaluator under a case-sensitive name.</summary>

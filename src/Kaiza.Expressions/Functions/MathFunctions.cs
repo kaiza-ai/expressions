@@ -2,24 +2,16 @@ namespace Kaiza.Expressions.Functions;
 
 internal static class MathFunctions
 {
-    internal static void Register(ExpressionEvaluator evaluator)
-    {
-        evaluator.RegisterFunction("abs", Abs);
-        evaluator.RegisterFunction("round", Round);
-        evaluator.RegisterFunction("floor", Floor);
-        evaluator.RegisterFunction("ceil", Ceil);
-    }
-
-    private static Value Abs(Value input, IReadOnlyList<Value> arguments) =>
+    internal static Value Abs(Value input, IReadOnlyList<Value> arguments) =>
         Value.From(decimal.Abs(RequireInput("abs", input, arguments)));
 
-    private static Value Floor(Value input, IReadOnlyList<Value> arguments) =>
+    internal static Value Floor(Value input, IReadOnlyList<Value> arguments) =>
         Value.From(decimal.Floor(RequireInput("floor", input, arguments)));
 
-    private static Value Ceil(Value input, IReadOnlyList<Value> arguments) =>
+    internal static Value Ceil(Value input, IReadOnlyList<Value> arguments) =>
         Value.From(decimal.Ceiling(RequireInput("ceil", input, arguments)));
 
-    private static Value Round(Value input, IReadOnlyList<Value> arguments)
+    internal static Value Round(Value input, IReadOnlyList<Value> arguments)
     {
         if (arguments.Count > 1)
             throw new InvalidOperationException("round accepts at most one additional argument.");

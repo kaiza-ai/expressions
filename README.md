@@ -133,12 +133,30 @@ The signatures below show pipe form. For example, `value | round(2)` is equivale
 
 | Group | Functions | Behavior |
 | --- | --- | --- |
-| String | `len`, `substr(start, length)`, `trim`, `upper`, `lower`, `replace(old, new)`, `contains(value)` | Length and substring positions use UTF-16 code units. Substring positions are zero-based. Casing is invariant, and replacement and containment use case-sensitive ordinal matching. |
+| String | `len`, `substr(start, length)`, `trim`, `upper`, `lower`, `replace(old, new)`, `contains(value)`, `split(separator)`, `startsWith(prefix)`, `endsWith(suffix)` | Length and zero-based substring positions use UTF-16 code units. Casing is invariant. String matching is case-sensitive and ordinal. |
 | Math | `abs`, `round`, `round(places)`, `floor`, `ceil` | Results are decimals. `round` defaults to zero decimal places, accepts 0–28 places, and rounds midpoints to even. |
 | Date | `parseDate`, `parseDate(format)`, `formatDate(format)`, `addDays(days)` | Parsing and formatting use invariant culture. `parseDate` returns a DateTime value and assumes UTC when the text has no offset. `addDays` accepts signed whole days and preserves the input offset. |
-| Collection | `count`, `first`, `last`, `sum`, `min`, `max`, `average` | Accept Array values. The numeric aggregates return decimals. On empty collections, `count` and `sum` return zero. The other functions raise `InvalidOperationException`. |
-| Object | `get(key)`, `hasKey(key)` | Look up case-sensitive string keys on Object values. |
+| Collection | `count`, `first`, `last`, `sum`, `min`, `max`, `average`, `contains(value)`, `join(separator)` | Accept Array values. `count` also accepts Object values. The numeric aggregates return decimals. On empty arrays, `count` and `sum` return zero, and `first`, `last`, `min`, `max`, and `average` raise `InvalidOperationException`. |
+| Object | `get(key)`, `hasKey(key)`, `keys` | Look up case-sensitive string keys or return all keys as an Array of strings in unspecified order. |
 | Conversion | `toNumber`, `toString`, `toBoolean` | Explicit conversions to decimal numbers, text, and Booleans. |
+
+### Collection and text helpers
+
+- Array `contains` uses the same equality rules as `==`, including structural equality and numeric equality across Integer and Decimal.
+- Object `count` and `keys` include properties whose values are `null`. An empty object has count zero and returns an empty key array.
+- `split` matches a non-empty string separator verbatim and preserves empty fields, including leading and trailing ones. Empty input yields one empty field.
+- `join` takes an Array of strings and a string separator. It preserves empty fields and returns an empty string for an empty array. The separator may be empty.
+- `startsWith` and `endsWith` return `true` for an empty prefix or suffix.
+
+| Expression | Result |
+| --- | --- |
+| `contains([1, 2], 2.0)` | `true` |
+| `count(order)` | `2` for the order in the quick start |
+| `order \| keys \| contains('items')` | `true` |
+| `split('a::b::', '::')` | `['a', 'b', '']` |
+| `['a', 'b'] \| join(', ')` | `'a, b'` |
+| `startsWith('report.csv', 'report')` | `true` |
+| `'report.csv' \| endsWith('.CSV')` | `false` |
 
 ### Optional object lookups
 
@@ -164,6 +182,8 @@ For a `headers` object with `content-type` set to `'application/json'`, `etag` s
 ### Custom functions
 
 `RegisterFunction` associates a case-sensitive name with an `ExpressionFunction` delegate on one evaluator instance. The delegate receives a `Value` input and an `IReadOnlyList<Value>` of evaluated additional arguments in order. It returns a `Value`. Function names must be valid expression identifiers. Duplicate registrations raise `ArgumentException`.
+
+If your application registered a custom `keys`, `split`, `join`, `startsWith`, or `endsWith` function, rename the registration and update the expressions that call it. These names are now used by built-ins.
 
 ~~~csharp
 ExpressionFunction greet = (input, arguments) =>

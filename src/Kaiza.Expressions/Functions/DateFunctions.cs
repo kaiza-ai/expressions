@@ -4,14 +4,7 @@ namespace Kaiza.Expressions.Functions;
 
 internal static class DateFunctions
 {
-    internal static void Register(ExpressionEvaluator evaluator)
-    {
-        evaluator.RegisterBudgetedFunction("parseDate", ParseDate);
-        evaluator.RegisterBudgetedFunction("formatDate", FormatDate);
-        evaluator.RegisterFunction("addDays", AddDays);
-    }
-
-    private static Value ParseDate(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
+    internal static Value ParseDate(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
     {
         if (arguments.Count > 1)
             throw new InvalidOperationException("parseDate requires a string input and accepts one optional format.");
@@ -32,7 +25,7 @@ internal static class DateFunctions
         return Value.From(date);
     }
 
-    private static Value FormatDate(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
+    internal static Value FormatDate(Value input, IReadOnlyList<Value> arguments, EvaluationBudget budget)
     {
         FunctionArguments.RequireCount("formatDate", arguments, 1);
         string format = RequireFormat("formatDate", arguments[0]);
@@ -41,7 +34,7 @@ internal static class DateFunctions
         return Value.From(date.ToString(format, CultureInfo.InvariantCulture));
     }
 
-    private static Value AddDays(Value input, IReadOnlyList<Value> arguments)
+    internal static Value AddDays(Value input, IReadOnlyList<Value> arguments)
     {
         FunctionArguments.RequireCount("addDays", arguments, 1);
 

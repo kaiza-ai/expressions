@@ -122,7 +122,7 @@ internal static class ValueOperations
         _ => throw new InvalidOperationException($"Cannot order {left.Kind} and {right.Kind} values.")
     };
 
-    private static bool AreEqual(Value left, Value right, EvaluationBudget budget)
+    internal static bool AreEqual(Value left, Value right, EvaluationBudget budget)
     {
         if (ReferenceEquals(left, right))
             return true;

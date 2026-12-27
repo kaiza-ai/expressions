@@ -78,6 +78,27 @@ public sealed class EvaluationLimitsTests
         AssertLimit(() => below.Evaluate(expression, EmptyContext, TestContext.Current.CancellationToken), nameof(EvaluationLimits.MaxEvaluationSteps), 12);
     }
 
+    [Theory]
+    [InlineData("contains(nested, [1.0, 2])", 7)]
+    [InlineData("keys(record)", 4)]
+    [InlineData("split('a,b', ',')", 10)]
+    [InlineData("join(items, '----')", 16)]
+    [InlineData("startsWith('abcdef', 'abcdef')", 8)]
+    [InlineData("endsWith('abcdef', 'abcdef')", 8)]
+    public void ChargesCollectionAndTextHelpersForScansAndOutput(string expression, int limit)
+    {
+        var context = new Dictionary<string, Value>
+        {
+            ["nested"] = Value.From(new[] { new[] { 1, 2 } }),
+            ["record"] = Value.From(new Dictionary<string, int> { ["a"] = 1, ["b"] = 2, ["c"] = 3 }),
+            ["items"] = Value.From(new[] { "a", "b", "c" })
+        };
+        var evaluator = new ExpressionEvaluator(new EvaluationLimits { MaxEvaluationSteps = limit });
+
+        AssertLimit(() => evaluator.Evaluate(expression, context, TestContext.Current.CancellationToken),
+            nameof(EvaluationLimits.MaxEvaluationSteps), limit);
+    }
+
     [Fact]
     public void CountsLoopIterationsAcrossNestedAndSequentialLoops()
     {
