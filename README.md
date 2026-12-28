@@ -4,10 +4,10 @@ Kaiza Expressions is a standalone .NET 10 library for evaluating expressions and
 
 ## Quick start
 
-Install the prerelease package in your .NET 10 project.
+Install the package in your .NET 10 project.
 
 ~~~sh
-dotnet add package Kaiza.Expressions --version 0.1.0-preview.1
+dotnet add package Kaiza.Expressions --version 1.0.0
 ~~~
 
 ~~~csharp
@@ -391,11 +391,11 @@ dotnet test src/Kaiza.Expressions.slnx
 
 The solution contains the [expression library](src/Kaiza.Expressions/) and its [xUnit tests](src/Kaiza.Expressions.Tests/).
 
-## Publishing a prerelease
+## Publishing a release
 
 Configure a [NuGet Trusted Publishing policy](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing#github-actions-setup) for `kaiza-ai/expressions` and `publish-nuget.yml`. Leave the environment blank and scope publishing to `Kaiza.Expressions`, including permission to push a new package for the first release. Set the `NUGET_USER` GitHub Actions secret to the NuGet.org profile username associated with the policy.
 
-Set `Version` in the library project and update the install command above. After merging the release changes, push a tag matching the version with a leading `v`. For the first release, use `v0.1.0-preview.1`. GitHub Actions builds, tests, packs, and publishes the package to NuGet.org.
+Set `Version` in the library project and update the install command above. After merging the release changes, push a tag matching the version with a leading `v`. Use `vX.Y.Z` for stable releases or `vX.Y.Z-preview.N` for prereleases. GitHub Actions builds, tests, packs, and publishes the package to NuGet.org.
 
 ## License
 

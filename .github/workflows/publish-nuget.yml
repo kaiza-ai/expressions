@@ -1,8 +1,9 @@
-name: Publish NuGet prerelease
+name: Publish NuGet package
 
 on:
   push:
     tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
       - 'v[0-9]+.[0-9]+.[0-9]+-preview.[0-9]+'
 
 permissions:
@@ -28,8 +29,8 @@ jobs:
       - name: Verify package version
         run: |
           version=$(dotnet msbuild src/Kaiza.Expressions/Kaiza.Expressions.csproj -getProperty:PackageVersion)
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]+$ || "v$version" != "$GITHUB_REF_NAME" ]]; then
-            echo "Release tag '$GITHUB_REF_NAME' must match the prerelease package version with a leading v ('$version')." >&2
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$ || "v$version" != "$GITHUB_REF_NAME" ]]; then
+            echo "Release tag '$GITHUB_REF_NAME' must match package version '$version' with a leading v." >&2
             exit 1
           fi
           echo "PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
