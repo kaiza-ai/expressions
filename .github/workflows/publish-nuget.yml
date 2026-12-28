@@ -1,0 +1,55 @@
+name: Publish NuGet prerelease
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+-preview.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Verify package version
+        run: |
+          version=$(dotnet msbuild src/Kaiza.Expressions/Kaiza.Expressions.csproj -getProperty:PackageVersion)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]+$ || "v$version" != "$GITHUB_REF_NAME" ]]; then
+            echo "Release tag '$GITHUB_REF_NAME' must match the prerelease package version with a leading v ('$version')." >&2
+            exit 1
+          fi
+          echo "PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: dotnet build src/Kaiza.Expressions.slnx --configuration Release
+
+      - name: Test
+        run: dotnet test src/Kaiza.Expressions.slnx --configuration Release --no-build --no-restore
+
+      - name: Pack
+        run: dotnet pack src/Kaiza.Expressions/Kaiza.Expressions.csproj --configuration Release --no-build --no-restore --output artifacts/nuget
+
+      - name: Sign in to NuGet
+        uses: NuGet/login@v1
+        id: nuget-login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Publish package
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "artifacts/nuget/Kaiza.Expressions.$PACKAGE_VERSION.nupkg" --source https://api.nuget.org/v3/index.json
